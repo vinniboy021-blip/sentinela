@@ -1,7 +1,6 @@
+import re as _re
 from functools import lru_cache
 from pathlib import Path
-
-import re as _re
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict

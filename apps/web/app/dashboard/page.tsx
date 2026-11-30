@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 type UserInfo = { id: string; email: string; role: string };
 
@@ -22,6 +23,7 @@ const NAV_ADMIN: [string, string][] = [
 ];
 
 export default function Dashboard() {
+  const router = useRouter();
   const [data, setData] = useState<Record<string, number>>({});
   const [user, setUser] = useState<UserInfo | null>(null);
   const [error, setError] = useState('');
@@ -29,7 +31,7 @@ export default function Dashboard() {
   useEffect(() => {
     fetch('/api/v1/auth/me', { credentials: 'include' })
       .then((r) => {
-        if (r.status === 401 || r.status === 403) { window.location.href = '/login'; return null; }
+        if (r.status === 401 || r.status === 403) { router.push('/login'); return null; }
         return r.ok ? r.json() : null;
       })
       .then((d) => { if (d) setUser(d.user); })
@@ -42,6 +44,7 @@ export default function Dashboard() {
       })
       .then(setData)
       .catch(() => setError('Não foi possível carregar o painel.'));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isAdmin = user?.role === 'admin';
@@ -74,7 +77,7 @@ export default function Dashboard() {
                 headers: { 'X-CSRF-Token': csrf },
               });
               sessionStorage.removeItem('csrf_token');
-              window.location.href = '/login';
+              router.push('/login');
             }}>
             Sair
           </button>

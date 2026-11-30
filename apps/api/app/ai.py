@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from app.connectors.security import PublicNetworkBackend, validate_public_url
+from app.connectors.security import validate_public_url
 
 TASKS = {
     "summary",

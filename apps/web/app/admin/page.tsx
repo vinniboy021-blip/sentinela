@@ -25,12 +25,15 @@ export default function AdminPage() {
 
   const csrf = () => sessionStorage.getItem('csrf_token') ?? '';
 
-  const load = useCallback(async () => {
-    const r = await fetch('/api/v1/admin/users', { credentials: 'include' });
-    if (r.status === 403) { setError('Acesso restrito a administradores.'); return; }
-    if (!r.ok) { setError('Erro ao carregar usuários.'); return; }
-    const d = await r.json();
-    setUsers(Array.isArray(d) ? d : (d.items ?? []));
+  const load = useCallback(() => {
+    fetch('/api/v1/admin/users', { credentials: 'include' })
+      .then((r) => {
+        if (r.status === 403) { setError('Acesso restrito a administradores.'); return null; }
+        if (!r.ok) { setError('Erro ao carregar usuários.'); return null; }
+        return r.json();
+      })
+      .then((d) => { if (d) setUsers(Array.isArray(d) ? d : (d.items ?? [])); })
+      .catch(() => setError('Erro de rede ao carregar usuários.'));
   }, []);
 
   useEffect(() => { load(); }, [load]);

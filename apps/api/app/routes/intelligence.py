@@ -15,7 +15,7 @@ from sqlalchemy import cast, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from app.ai import TASKS, cited_summary, local_model_hypotheses
+from app.ai import cited_summary, local_model_hypotheses
 from app.auth import current_user, investigation_access
 from app.config import settings
 from app.correlation import bounded_path, compare_entities

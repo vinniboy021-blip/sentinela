@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import email.utils
 import hashlib
 import hmac
 import json
@@ -12,7 +11,6 @@ from email.message import EmailMessage
 from typing import Any
 
 import httpx
-import httpcore
 
 from app.config import settings
 from app.connectors.security import PublicNetworkBackend, validate_public_url

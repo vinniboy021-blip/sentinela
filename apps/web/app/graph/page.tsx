@@ -42,13 +42,16 @@ export default function Graph() {
 
   useEffect(() => {
     if (!investigation) return;
-    setError('');
-    setLoading(true);
+    const controller = new AbortController();
 
-    fetch(
-      `/api/v1/graph?investigation_id=${encodeURIComponent(investigation)}&node_limit=100&edge_limit=250`,
-      { credentials: 'include' }
-    )
+    Promise.resolve()
+      .then(() => { setError(''); setLoading(true); })
+      .then(() =>
+        fetch(
+          `/api/v1/graph?investigation_id=${encodeURIComponent(investigation)}&node_limit=100&edge_limit=250`,
+          { credentials: 'include', signal: controller.signal }
+        )
+      )
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -57,8 +60,10 @@ export default function Graph() {
         setNodes(x.nodes ?? []);
         setEdges(x.edges ?? []);
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => { if (e.name !== 'AbortError') setError(e.message); })
       .finally(() => setLoading(false));
+
+    return () => controller.abort();
   }, [investigation]);
 
   const positions: PositionMap = useMemo(
