@@ -1,0 +1,48 @@
+# Overrides para desenvolvimento local: hot-reload da API e frontend.
+# Ativado automaticamente por `docker compose up` (sem flag extra).
+# NÃO usar em produção.
+name: sentinela
+services:
+  api:
+    build:
+      target: dev
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --reload
+      - --reload-dir=/app
+    volumes:
+      - ./apps/api:/app:ro
+      - evidence_data:/data/evidence
+    read_only: false
+    environment:
+      ENVIRONMENT: development
+      ALLOW_TEST_SQLITE: "false"
+  worker:
+    build:
+      target: dev
+    volumes:
+      - ./apps/api:/app:ro
+      - evidence_data:/data/evidence
+    read_only: false
+  beat:
+    build:
+      target: dev
+    volumes:
+      - ./apps/api:/app:ro
+      - evidence_data:/data/evidence
+    read_only: false
+  web:
+    build:
+      context: apps/web
+      target: dev
+    command: [npm, run, dev]
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    read_only: false
+    environment:
+      NODE_ENV: development

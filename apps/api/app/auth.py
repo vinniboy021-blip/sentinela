@@ -24,6 +24,10 @@ from app.models import AuditLog, AuthSession, Investigation, InvestigationMember
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
 _dummy_hash = password_hasher.hash(secrets.token_urlsafe(32))
+# Fallback em memória usado apenas quando Redis está indisponível em dev.
+# ATENÇÃO: com múltiplos processos (uvicorn --workers N / gunicorn) cada
+# processo mantém seu próprio dict, tornando o rate-limit ineficaz.
+# Em produção o Redis é obrigatório; a ausência levanta HTTPException 503.
 _local_attempts: dict[str, tuple[int, float]] = {}
 _local_lock = threading.Lock()
 _redis_client = redis.Redis.from_url(settings.redis_url, socket_timeout=1, socket_connect_timeout=1)

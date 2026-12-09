@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.ai import cited_summary, local_model_hypotheses
 from app.auth import current_user, investigation_access
 from app.config import settings
+from app.connectors.security import ConnectorError
 from app.correlation import bounded_path, compare_entities
 from app.db import get_db
 from app.evidence import LocalStorage, capture_upload, download_chunks, safe_filename, verify_digest
@@ -629,7 +630,7 @@ async def ai_analyze(body: AIBody, db: DB, user: Actor):
                 {citation["id"] for citation in result["citations"]},
             )
             model = settings.ollama_model
-        except (ValueError, KeyError, httpx.HTTPError):
+        except (ValueError, KeyError, httpx.HTTPError, ConnectorError):
             result["limitations"].append(
                 "Modelo opcional indisponível ou resposta sem citações válidas; resumo extrativo preservado."
             )

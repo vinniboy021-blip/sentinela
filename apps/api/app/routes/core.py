@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, over, select
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -32,6 +32,18 @@ from app.models import (
     WorkspaceItem,
 )
 from app.notifications import deliver
+from app.schemas import (
+    AlertOut,
+    AuditLogOut,
+    ConnectorOut,
+    DashboardOut,
+    EntityOut,
+    InvestigationOut,
+    ObservationOut,
+    PageOut,
+    UserOut,
+    WorkspaceItemOut,
+)
 
 router = APIRouter(tags=["Núcleo"])
 
@@ -45,9 +57,13 @@ def dump(x: Any) -> dict[str, Any]:
 
 def page(db: Session, q: Any, skip: int = 0, limit: int = 50) -> dict[str, Any]:
     limit = min(max(limit, 1), 200)
+    # Single query: window function avoids a second COUNT(*) round-trip.
+    count_col = over(func.count()).label("_total")
+    rows = db.execute(q.add_columns(count_col).offset(skip).limit(limit)).all()
+    total = rows[0][-1] if rows else 0
     return {
-        "items": [dump(x) for x in db.scalars(q.offset(skip).limit(limit)).all()],
-        "total": db.scalar(select(func.count()).select_from(q.subquery())) or 0,
+        "items": [dump(row[0]) for row in rows],
+        "total": total,
     }
 
 
@@ -138,7 +154,7 @@ def metrics():
     return {"status": "ok"}
 
 
-@router.get("/dashboard")
+@router.get("/dashboard", response_model=DashboardOut)
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     allowed = allowed_investigations(db, user)
     return {
@@ -213,7 +229,7 @@ def global_search(
     }
 
 
-@router.get("/investigations")
+@router.get("/investigations", response_model=PageOut[InvestigationOut])
 def investigations(
     skip: int = 0, limit: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
@@ -223,7 +239,7 @@ def investigations(
     return page(db, q, skip, limit)
 
 
-@router.post("/investigations", status_code=201)
+@router.post("/investigations", status_code=201, response_model=InvestigationOut)
 def create_investigation(
     body: InvestigationIn, user: User = Depends(require_analyst), db: Session = Depends(get_db)
 ):
@@ -235,7 +251,7 @@ def create_investigation(
     return dump(i)
 
 
-@router.get("/investigations/{id}")
+@router.get("/investigations/{id}", response_model=InvestigationOut)
 def get_investigation(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return dump(investigation_access(db, user, id))
 
@@ -312,7 +328,7 @@ def remove_investigation_member(
     db.commit()
 
 
-@router.post("/entities", status_code=201)
+@router.post("/entities", status_code=201, response_model=EntityOut)
 def create_entity(body: EntityIn, user: User = Depends(require_analyst), db: Session = Depends(get_db)):
     investigation_access(db, user, body.investigation_id, True)
     values = body.model_dump()
@@ -323,7 +339,7 @@ def create_entity(body: EntityIn, user: User = Depends(require_analyst), db: Ses
     return dump(e)
 
 
-@router.get("/entities")
+@router.get("/entities", response_model=PageOut[EntityOut])
 def entities(
     investigation_id: str,
     skip: int = 0,
@@ -335,7 +351,7 @@ def entities(
     return page(db, select(Entity).where(Entity.investigation_id == investigation_id), skip, limit)
 
 
-@router.get("/observations")
+@router.get("/observations", response_model=PageOut[ObservationOut])
 def observations(
     investigation_id: str,
     skip: int = 0,
@@ -373,7 +389,7 @@ def timeline(
     )
 
 
-@router.get("/alerts")
+@router.get("/alerts", response_model=PageOut[AlertOut])
 def alerts(
     investigation_id: str | None = None,
     skip: int = 0,
@@ -390,7 +406,7 @@ def alerts(
     return page(db, q.order_by(Alert.created_at.desc()), skip, limit)
 
 
-@router.patch("/alerts/{id}")
+@router.patch("/alerts/{id}", response_model=AlertOut)
 def mark_alert(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = db.get(Alert, id)
     if not a:
@@ -421,7 +437,7 @@ def deliver_alert(
     return {"alert_id": alert.id, "delivery": result}
 
 
-@router.post("/workspace-items", status_code=201)
+@router.post("/workspace-items", status_code=201, response_model=WorkspaceItemOut)
 def workspace(body: WorkspaceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     investigation_access(db, user, body.investigation_id, True)
     x = WorkspaceItem(**body.model_dump())
@@ -430,13 +446,13 @@ def workspace(body: WorkspaceIn, user: User = Depends(current_user), db: Session
     return dump(x)
 
 
-@router.get("/workspace-items")
+@router.get("/workspace-items", response_model=PageOut[WorkspaceItemOut])
 def workspaces(investigation_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     investigation_access(db, user, investigation_id)
     return page(db, select(WorkspaceItem).where(WorkspaceItem.investigation_id == investigation_id))
 
 
-@router.get("/audit")
+@router.get("/audit", response_model=PageOut[AuditLogOut])
 def audit_log(
     investigation_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)
 ):
@@ -449,7 +465,7 @@ def audit_log(
     return page(db, q)
 
 
-@router.get("/admin/users")
+@router.get("/admin/users", response_model=PageOut[UserOut])
 def users(
     skip: int = 0, limit: int = 50, _: User = Depends(require_admin), db: Session = Depends(get_db)
 ):
@@ -511,6 +527,6 @@ def patch_user_active(
     return user_dict(target)
 
 
-@router.get("/admin/connectors")
+@router.get("/admin/connectors", response_model=PageOut[ConnectorOut])
 def connectors(_: User = Depends(require_admin), db: Session = Depends(get_db)):
     return page(db, select(Connector))

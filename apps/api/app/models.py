@@ -8,14 +8,12 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
-    Column,
     DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
     String,
-    Table,
     Text,
     UniqueConstraint,
 )
@@ -49,23 +47,6 @@ class User(Record, Base):
     role: Mapped[str] = mapped_column(String(20), default="analyst")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
-
-class Role(Record, Base):
-    __tablename__ = "roles"
-    name: Mapped[str] = mapped_column(String(50), unique=True)
-
-
-class Permission(Record, Base):
-    __tablename__ = "permissions"
-    name: Mapped[str] = mapped_column(String(100), unique=True)
-
-
-role_permissions = Table(
-    "role_permissions",
-    Base.metadata,
-    Column("role_id", String(36), ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
-    Column("permission_id", String(36), ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True),
-)
 
 
 class AuthSession(Record, Base):
