@@ -189,3 +189,70 @@ class ObservationDiffOut(BaseModel):
     new: list[str]
     removed: list[str]
     unchanged: int
+
+
+class MonitorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    connector_id: str
+    query: str
+    config: dict[str, Any]
+    interval_seconds: int | None
+    cron: str | None
+    enabled: bool
+    next_run_at: datetime | None
+    last_run_at: datetime | None
+    alert_on_change: bool
+    created_at: datetime
+
+
+class CollectionJobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    connector_id: str
+    query: str
+    config: dict[str, Any]
+    status: str
+    priority: int
+    attempts: int
+    task_id: str | None
+    idempotency_key: str
+    scheduled_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    last_error: str | None
+    monitor_id: str | None
+    created_at: datetime
+
+
+class CollectionRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    job_id: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    result_count: int
+    error: str | None
+    created_at: datetime
+
+
+class CollectionJobDetailOut(CollectionJobOut):
+    runs: list[CollectionRunOut]
+
+
+class SocialProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    platform: str
+    identifier: str
+    label: str
+    monitor_id: str | None
+    created_at: datetime

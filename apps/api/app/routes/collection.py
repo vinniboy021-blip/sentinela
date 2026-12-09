@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,7 @@ from app.collection import (
 from app.connectors.registry import registry
 from app.connectors.security import ConnectorError
 from app.db import get_db
+from app.pagination import dump, page_simple as page
 from app.models import (
     CollectionJob,
     CollectionRun,
@@ -43,7 +44,14 @@ from app.models import (
     User,
     utcnow,
 )
-from app.schemas import ObservationDiffOut
+from app.schemas import (
+    CollectionJobDetailOut,
+    CollectionJobOut,
+    MonitorOut,
+    ObservationDiffOut,
+    PageOut,
+    SocialProfileOut,
+)
 from app.monitoring import create_monitor, pause_monitor, validate_schedule
 
 router = APIRouter(tags=["Coleta e monitoramento"])
@@ -99,10 +107,6 @@ class SocialInput(Input):
     interval_seconds: int | None = Field(default=300, ge=60, le=31536000)
 
 
-def serialize(record: Any) -> dict[str, Any]:
-    return {column.name: getattr(record, column.name) for column in record.__table__.columns}
-
-
 def scoped_statement(model: Any, db: Session, user: User, investigation_id: str | None) -> Any:
     statement = select(model)
     if investigation_id:
@@ -115,12 +119,6 @@ def scoped_statement(model: Any, db: Session, user: User, investigation_id: str 
         or_(Investigation.owner_id == user.id, Investigation.id.in_(membership))
     )
     return statement.where(model.investigation_id.in_(allowed))
-
-
-def page(db: Session, statement: Any, model: Any, limit: int, offset: int) -> dict[str, Any]:
-    total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
-    records = db.scalars(statement.order_by(model.created_at.desc()).limit(limit).offset(offset)).all()
-    return {"items": [serialize(item) for item in records], "total": total}
 
 
 def find_authorized(db: Session, user: User, model: Any, record_id: str, write: bool = False) -> Any:
@@ -189,7 +187,7 @@ def toggle_connector(
                 run.status, run.finished_at = "cancelled", utcnow()
     audit(db, user, "connector.toggle", "connector", connector_id, details={"enabled": body.enabled})
     db.commit()
-    return serialize(row)
+    return dump(row)
 
 
 @router.put("/connectors/{connector_id}/configuration")
@@ -219,7 +217,7 @@ def configure_connector(
     }
 
 
-@router.post("/jobs", status_code=201)
+@router.post("/jobs", status_code=201, response_model=CollectionJobOut)
 def add_job(
     body: JobInput, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
@@ -249,12 +247,12 @@ def add_job(
         raise bad_request(error) from None
     dispatch_pending(db)
     db.refresh(job)
-    return serialize(job)
+    return dump(job)
 
 
-@router.get("/jobs")
+@router.get("/jobs", response_model=PageOut[CollectionJobOut])
 def list_jobs(
-    investigation_id: str | None = None,
+    investigation_id: str | None = Query(default=None, max_length=36),
     status: str | None = None,
     connector_id: str | None = None,
     monitor_id: str | None = None,
@@ -273,7 +271,7 @@ def list_jobs(
     return page(db, statement, CollectionJob, limit, offset)
 
 
-@router.get("/jobs/{job_id}")
+@router.get("/jobs/{job_id}", response_model=CollectionJobDetailOut)
 def get_job(job_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     job = find_authorized(db, user, CollectionJob, job_id)
     runs = db.scalars(
@@ -282,10 +280,10 @@ def get_job(job_id: str, user: User = Depends(current_user), db: Session = Depen
         .order_by(CollectionRun.started_at.desc())
         .limit(50)
     ).all()
-    return {**serialize(job), "runs": [serialize(run) for run in runs]}
+    return {**dump(job), "runs": [dump(run) for run in runs]}
 
 
-@router.post("/jobs/{job_id}/cancel")
+@router.post("/jobs/{job_id}/cancel", response_model=CollectionJobOut)
 def cancel_job(
     job_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
@@ -299,7 +297,7 @@ def cancel_job(
     if job is None:
         raise HTTPException(404, "Tarefa não encontrada")
     if job.status == "cancelled":
-        return serialize(job)
+        return dump(job)
     if job.status not in ACTIVE_STATUSES:
         raise HTTPException(409, "A tarefa já terminou")
     job.status, job.finished_at = "cancelled", utcnow()
@@ -310,10 +308,10 @@ def cancel_job(
     audit(db, user, "job.cancel", "collection_job", job.id, job.investigation_id)
     db.commit()
     # Durable status controls cancellation; worker checks again before ingestion.
-    return serialize(job)
+    return dump(job)
 
 
-@router.post("/jobs/{job_id}/retry")
+@router.post("/jobs/{job_id}/retry", response_model=CollectionJobOut)
 def retry_job(
     job_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
@@ -341,10 +339,10 @@ def retry_job(
     db.commit()
     dispatch_pending(db)
     db.refresh(job)
-    return serialize(job)
+    return dump(job)
 
 
-@router.post("/monitors", status_code=201)
+@router.post("/monitors", status_code=201, response_model=MonitorOut)
 def add_monitor(
     body: MonitorInput,
     user: User = Depends(current_user),
@@ -365,12 +363,12 @@ def add_monitor(
         )
     )
     db.commit()
-    return serialize(monitor)
+    return dump(monitor)
 
 
-@router.get("/monitors")
+@router.get("/monitors", response_model=PageOut[MonitorOut])
 def list_monitors(
-    investigation_id: str | None = None,
+    investigation_id: str | None = Query(default=None, max_length=36),
     enabled: bool | None = None,
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -383,7 +381,7 @@ def list_monitors(
     return page(db, statement, Monitor, limit, offset)
 
 
-@router.patch("/monitors/{monitor_id}")
+@router.patch("/monitors/{monitor_id}", response_model=MonitorOut)
 def edit_monitor(
     monitor_id: str,
     body: MonitorPatch,
@@ -447,10 +445,10 @@ def edit_monitor(
         details={"fields": sorted(updates)},
     )
     db.commit()
-    return serialize(monitor)
+    return dump(monitor)
 
 
-@router.post("/monitors/{monitor_id}/run", status_code=201)
+@router.post("/monitors/{monitor_id}/run", status_code=201, response_model=CollectionJobOut)
 def run_monitor(
     monitor_id: str,
     user: User = Depends(current_user),
@@ -473,7 +471,7 @@ def run_monitor(
         .limit(1)
     )
     if active:
-        return serialize(active)
+        return dump(active)
     try:
         job = create_job(
             db,
@@ -492,10 +490,10 @@ def run_monitor(
     db.commit()
     dispatch_pending(db)
     db.refresh(job)
-    return serialize(job)
+    return dump(job)
 
 
-@router.post("/social-profiles", status_code=201)
+@router.post("/social-profiles", status_code=201, response_model=SocialProfileOut)
 def add_social_profile(
     body: SocialInput,
     user: User = Depends(current_user),
@@ -513,7 +511,7 @@ def add_social_profile(
         )
     )
     if existing:
-        return serialize(existing)
+        return dump(existing)
     try:
         registry[platform].validate_query(body.identifier.strip())
         monitor = (
@@ -541,12 +539,12 @@ def add_social_profile(
     db.flush()
     audit(db, user, "social_profile.create", "social_profile", profile.id, profile.investigation_id)
     db.commit()
-    return serialize(profile)
+    return dump(profile)
 
 
-@router.get("/social-profiles")
+@router.get("/social-profiles", response_model=PageOut[SocialProfileOut])
 def list_social_profiles(
-    investigation_id: str | None = None,
+    investigation_id: str | None = Query(default=None, max_length=36),
     platform: str | None = None,
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),

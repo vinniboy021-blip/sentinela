@@ -1,9 +1,9 @@
 import re as _re
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import and_, func, or_, over, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -17,6 +17,7 @@ from app.auth import (
     user_dict,
 )
 from app.db import get_db
+from app.pagination import dump, page_window as page
 from app.models import (
     Alert,
     AuditLog,
@@ -50,30 +51,6 @@ from app.schemas import (
 )
 
 router = APIRouter(tags=["Núcleo"])
-
-
-_NEVER_EXPOSE = frozenset({"password_hash", "token_hash", "csrf_token"})
-
-
-def dump(x: Any) -> dict[str, Any]:
-    return {c.name: getattr(x, c.name) for c in x.__table__.columns if c.name not in _NEVER_EXPOSE}
-
-
-def page(db: Session, q: Any, skip: int = 0, limit: int = 50) -> dict[str, Any]:
-    limit = min(max(limit, 1), 200)
-    # Window function avoids a second COUNT(*) round-trip in the common case.
-    # When skip is beyond all records rows is empty; fall back to an explicit
-    # count so callers always receive the real total, not 0.
-    count_col = over(func.count()).label("_total")
-    rows = db.execute(q.add_columns(count_col).offset(skip).limit(limit)).all()
-    if rows:
-        total = rows[0][-1]
-    else:
-        total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
-    return {
-        "items": [dump(row[0]) for row in rows],
-        "total": total,
-    }
 
 
 def allowed_investigations(db: Session, user: User):
@@ -350,7 +327,7 @@ def create_entity(body: EntityIn, user: User = Depends(require_analyst), db: Ses
 
 @router.get("/entities", response_model=PageOut[EntityOut])
 def entities(
-    investigation_id: str,
+    investigation_id: str = Query(min_length=1, max_length=36),
     skip: int = 0,
     limit: int = 50,
     user: User = Depends(current_user),
@@ -362,7 +339,7 @@ def entities(
 
 @router.get("/observations", response_model=PageOut[ObservationOut])
 def observations(
-    investigation_id: str,
+    investigation_id: str = Query(min_length=1, max_length=36),
     skip: int = 0,
     limit: int = 50,
     user: User = Depends(current_user),
@@ -381,7 +358,7 @@ def observations(
 
 @router.get("/observations/cursor", response_model=ObservationCursorOut)
 def observations_cursor(
-    investigation_id: str,
+    investigation_id: str = Query(min_length=1, max_length=36),
     cursor: str | None = None,
     limit: int = 50,
     user: User = Depends(current_user),
@@ -425,7 +402,7 @@ def observations_cursor(
 
 @router.get("/timeline", response_model=PageOut[TimelineOut])
 def timeline(
-    investigation_id: str,
+    investigation_id: str = Query(min_length=1, max_length=36),
     skip: int = 0,
     limit: int = 50,
     user: User = Depends(current_user),
@@ -500,7 +477,7 @@ def workspace(body: WorkspaceIn, user: User = Depends(current_user), db: Session
 
 
 @router.get("/workspace-items", response_model=PageOut[WorkspaceItemOut])
-def workspaces(investigation_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def workspaces(investigation_id: str = Query(min_length=1, max_length=36), user: User = Depends(current_user), db: Session = Depends(get_db)):
     investigation_access(db, user, investigation_id)
     return page(db, select(WorkspaceItem).where(WorkspaceItem.investigation_id == investigation_id))
 

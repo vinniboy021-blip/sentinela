@@ -32,6 +32,9 @@ test.beforeAll(async () => {
     value: c.value,
     domain: c.domain,
     path: c.path,
+    secure: c.secure,
+    httpOnly: c.httpOnly,
+    sameSite: c.sameSite as 'Strict' | 'Lax' | 'None' | undefined,
   }));
   storageState = { cookies };
   await ctx.dispose();

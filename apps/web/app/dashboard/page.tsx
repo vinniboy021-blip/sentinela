@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
@@ -22,6 +22,7 @@ const NAV_ADMIN: [string, string][] = [['Administração', '/admin']];
 
 export default function Dashboard() {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
   const dashQuery = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard });
@@ -64,6 +65,7 @@ export default function Dashboard() {
                 headers: { 'X-CSRF-Token': csrf },
               });
               sessionStorage.removeItem('csrf_token');
+              queryClient.clear();
               router.push('/login');
             }}>
             Sair

@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use } from 'react';
-import { api } from '../../src/lib/api';
+import { NetworkError, api } from '../../src/lib/api';
 
 const SECTION_TO_ENDPOINT: Record<string, string> = {
   investigations: 'investigations',
@@ -29,15 +29,17 @@ export default function Section({ params }: { params: Promise<{ section: string 
 
   const items = Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? []);
   const errorMsg =
-    error instanceof Response
-      ? error.status === 401
-        ? 'Sessão expirada. Faça login novamente.'
-        : error.status === 403
-          ? 'Acesso não autorizado.'
-          : `Erro ${error.status} ao carregar dados.`
-      : isError
-        ? 'Erro ao carregar dados.'
-        : '';
+    error instanceof NetworkError
+      ? error.message
+      : error instanceof Response
+        ? error.status === 401
+          ? 'Sessão expirada. Faça login novamente.'
+          : error.status === 403
+            ? 'Acesso não autorizado.'
+            : `Erro ${error.status} ao carregar dados.`
+        : isError
+          ? 'Erro ao carregar dados.'
+          : '';
 
   return (
     <div className="shell">

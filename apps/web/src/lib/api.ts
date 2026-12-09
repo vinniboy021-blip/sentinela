@@ -1,7 +1,20 @@
 import type { DashboardOut, Investigation, PageOut } from '../types/api';
 
+export class NetworkError extends Error {
+  constructor(cause?: unknown) {
+    super('Sem conexão com o servidor. Verifique sua rede.');
+    this.name = 'NetworkError';
+    if (cause) this.cause = cause;
+  }
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: 'include', ...init });
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'include', ...init });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
   if (!res.ok) throw res;
   return res.json() as Promise<T>;
 }
