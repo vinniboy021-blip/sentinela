@@ -57,10 +57,15 @@ def dump(x: Any) -> dict[str, Any]:
 
 def page(db: Session, q: Any, skip: int = 0, limit: int = 50) -> dict[str, Any]:
     limit = min(max(limit, 1), 200)
-    # Single query: window function avoids a second COUNT(*) round-trip.
+    # Window function avoids a second COUNT(*) round-trip in the common case.
+    # When skip is beyond all records rows is empty; fall back to an explicit
+    # count so callers always receive the real total, not 0.
     count_col = over(func.count()).label("_total")
     rows = db.execute(q.add_columns(count_col).offset(skip).limit(limit)).all()
-    total = rows[0][-1] if rows else 0
+    if rows:
+        total = rows[0][-1]
+    else:
+        total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
     return {
         "items": [dump(row[0]) for row in rows],
         "total": total,

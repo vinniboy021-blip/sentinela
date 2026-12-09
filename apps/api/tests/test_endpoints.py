@@ -158,6 +158,25 @@ def test_csrf_wrong_value_returns_403(db, analyst):
     assert r.status_code == 403
 
 
+def test_csrf_missing_on_patch_returns_403(db, analyst):
+    raw, csrf = _session_for(db, analyst)
+    db.commit()
+    app = _make_app(db)
+    with TestClient(app) as c:
+        c.cookies.set("sentinela_session", raw)
+        c.headers.update({"X-CSRF-Token": csrf})
+        inv_id = c.post("/api/v1/investigations", json={"title": "Para PATCH"}).json()["id"]
+        # Criar um alerta para fazer PATCH — não há endpoint direto; testar via
+        # investigate endpoint PATCH; use um id inexistente para confirmar que
+        # a verificação CSRF ocorre antes da lógica de negócio.
+        c2_app = _make_app(db)
+        with TestClient(c2_app) as c2:
+            c2.cookies.set("sentinela_session", raw)
+            # PATCH sem CSRF token
+            r = c2.patch(f"/api/v1/alerts/00000000-0000-0000-0000-000000000000")
+        assert r.status_code == 403
+
+
 # ---------------------------------------------------------------------------
 # Testes de controle de acesso por papel
 # ---------------------------------------------------------------------------

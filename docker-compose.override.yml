@@ -15,7 +15,6 @@ services:
       - --reload-dir=/app
     volumes:
       - ./apps/api:/app:ro
-      - evidence_data:/data/evidence
     read_only: false
     environment:
       ENVIRONMENT: development
@@ -25,14 +24,12 @@ services:
       target: dev
     volumes:
       - ./apps/api:/app:ro
-      - evidence_data:/data/evidence
     read_only: false
   beat:
     build:
       target: dev
     volumes:
       - ./apps/api:/app:ro
-      - evidence_data:/data/evidence
     read_only: false
   web:
     build:

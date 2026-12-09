@@ -53,6 +53,8 @@ class ObservationOut(BaseModel):
 
     id: str
     investigation_id: str
+    job_id: str | None
+    monitor_id: str | None
     connector_id: str
     entity_id: str | None
     source_url: str
