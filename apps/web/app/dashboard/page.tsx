@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-
-type UserInfo = { id: string; email: string; role: string };
+import { useEffect } from 'react';
+import { api } from '../../src/lib/api';
 
 const NAV_ALL: [string, string][] = [
   ['Investigações', '/investigations'],
@@ -18,35 +18,22 @@ const NAV_ALL: [string, string][] = [
   ['Relatórios', '/reports'],
 ];
 
-const NAV_ADMIN: [string, string][] = [
-  ['Administração', '/admin'],
-];
+const NAV_ADMIN: [string, string][] = [['Administração', '/admin']];
 
 export default function Dashboard() {
   const router = useRouter();
-  const [data, setData] = useState<Record<string, number>>({});
-  const [user, setUser] = useState<UserInfo | null>(null);
-  const [error, setError] = useState('');
+
+  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const dashQuery = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard });
 
   useEffect(() => {
-    fetch('/api/v1/auth/me', { credentials: 'include' })
-      .then((r) => {
-        if (r.status === 401 || r.status === 403) { router.push('/login'); return null; }
-        return r.ok ? r.json() : null;
-      })
-      .then((d) => { if (d) setUser(d.user); })
-      .catch(() => {});
+    if (meQuery.error instanceof Response && meQuery.error.status === 401) {
+      router.push('/login');
+    }
+  }, [meQuery.error, router]);
 
-    fetch('/api/v1/dashboard', { credentials: 'include' })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<Record<string, number>>;
-      })
-      .then(setData)
-      .catch(() => setError('Não foi possível carregar o painel.'));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  const user = meQuery.data?.user ?? null;
+  const data = dashQuery.data ?? {};
   const isAdmin = user?.role === 'admin';
   const isAnalyst = user?.role === 'analyst' || isAdmin;
   const navItems = [...NAV_ALL, ...(isAdmin ? NAV_ADMIN : [])];
@@ -86,12 +73,15 @@ export default function Dashboard() {
       <main className="main">
         <h1>Dashboard</h1>
         <p className="muted">Visão operacional das investigações autorizadas.</p>
-        {error && <p role="alert" className="error">{error}</p>}
+        {dashQuery.isError && (
+          <p role="alert" className="error">Não foi possível carregar o painel.</p>
+        )}
+        {dashQuery.isLoading && <p className="muted">Carregando…</p>}
         <div className="grid">
           {Object.entries(data).map(([key, value]) => (
             <div className="card" key={key}>
               <h3>{key}</h3>
-              <strong>{value}</strong>
+              <strong>{String(value)}</strong>
             </div>
           ))}
         </div>

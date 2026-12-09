@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 0.4.0 — melhorias de qualidade, performance e DX (2026-12-08)
+
+### Backend
+
+- **`app/schemas.py`** (novo) — schemas Pydantic de saída para todos os recursos principais (`InvestigationOut`, `EntityOut`, `ObservationOut`, `AlertOut`, `ConnectorOut`, `DashboardOut`, `PageOut[T]`, etc.); `response_model=` adicionado a todos os endpoints de `core.py` e `collection.py` para documentação OpenAPI automática e validação de saída.
+- **`routes/core.py`** — `page()` reescrito com window function `count(*) OVER()` para eliminar o segundo `COUNT(*)` em toda listagem paginada; fallback para `COUNT` explícito quando `skip` ultrapassa o total.
+- **`routes/core.py`** — novo endpoint `GET /observations/cursor` com paginação cursor-based (`collected_at + id`) estável sob inserções concorrentes.
+- **`routes/collection.py`** — novo endpoint `GET /monitors/{id}/diff` que compara fingerprints entre as duas coletas (`CollectionRun`) mais recentes concluídas, retornando listas de fingerprints novos, removidos e contagem de inalterados.
+- **`routes/intelligence.py`** — `ConnectorError` adicionado ao bloco `except` em `/ai/analyze`; exceção não era capturada e vazava como 500.
+- **`app/models.py`** — tabelas RBAC mortas (`roles`, `permissions`, `role_permissions`) removidas; RBAC já era baseado em `user.role`.
+- **`migrations/0004`** — migração DDL para remoção das tabelas RBAC com `downgrade` correto (`server_default=sa.func.now()` em `created_at`).
+- **`app/auth.py`** — comentário documentando a limitação do fallback `_local_attempts` com múltiplos processos worker.
+
+### Infra / DevEx
+
+- **`docker-compose.yml`** — `maxmemory-policy` do Redis corrigido de `noeviction` para `allkeys-lru`; healthcheck adicionado ao serviço `worker` Celery.
+- **`docker-compose.override.yml`** (novo) — overrides de desenvolvimento com `uvicorn --reload`, volume mount de código-fonte como `:ro` e hot-reload do frontend Next.js; ativado automaticamente por `docker compose up`.
+
+### Frontend
+
+- **`apps/web/package.json`** — `@tanstack/react-query ^5.0.0` adicionado como dependência; `openapi-typescript ^7.0.0` adicionado como devDependency; script `types:generate` para sincronizar tipos TypeScript com a OpenAPI spec.
+- **`src/lib/query-client.ts`** (novo) — `QueryClient` com singleton browser-side, `staleTime` de 30 s, retry excluindo 401/403.
+- **`src/lib/api.ts`** (novo) — funções de fetch tipadas (`api.me()`, `api.dashboard()`, `api.investigations()`, `api.section()`).
+- **`src/components/QueryProvider.tsx`** (novo) — provider `'use client'` envolvendo `{children}` em `layout.tsx`.
+- **`app/dashboard/page.tsx`** — migrado de `useEffect + fetch + useState` para `useQuery`; redireciona para `/login` em erro 401.
+- **`app/[section]/page.tsx`** — migrado para `useQuery`; `use(params)` em vez de `params.then()`.
+- **`src/types/api.d.ts`** (novo) — tipos TypeScript manuais (substituídos na primeira execução de `npm run types:generate`).
+
+### Testes
+
+- **`apps/api/tests/test_endpoints.py`** (novo) — 12 testes de integração HTTP cobrindo: 401 sem autenticação, CSRF em POST e PATCH, RBAC (viewer bloqueado, analyst autorizado), paginação com total correto e sem sobreposição, fluxo completo criar/ler investigação, 404, isolamento de investigação entre usuários, health check.
+- **`apps/web/tests/e2e/smoke.spec.ts`** — `beforeAll` autentica via API e persiste cookies em `storageState`; dois testes authenticated: dashboard visível sem redirecionar para `/login`, link "Criar investigação" acessível para analistas; `test.skip` gracioso quando usuário de teste não está semeado.
+
 ## 0.3.4 — revisão completa do código (2026-11-24)
 
 ### Segurança / Correções

@@ -1,6 +1,6 @@
 # Matriz de requisitos e implementação
 
-Revisão de estado em 2026-11-22. A coluna de implementação descreve o código presente;
+Revisão de estado em 2026-12-08. A coluna de implementação descreve o código presente;
 a coluna de validação distingue testes locais, CI e dependências externas.
 
 | Fase / requisito | Implementação | Validação |
@@ -9,7 +9,7 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Auth, Argon2id, sessões, RBAC, CSRF | Implementado | Testes unitários e de integração; brute-force bloqueado |
 | Migrações Alembic com DDL explícito | Implementado; `0001_initial` com tabelas e índices explícitos | PostgreSQL real, `alembic check`, upgrade/downgrade reproduzíveis |
 | Registry, conectores públicos, normalização, proveniência | Implementado | Mocks de contrato; disponibilidade remota exige execução real |
-| Monitores, Beat, workers, retries, recuperação/DLQ | Implementado | Redis/PostgreSQL reais; cenários de concorrência não benchmarkados |
+| Monitores, Beat, workers, retries, recuperação/DLQ | Implementado; `GET /monitors/{id}/diff` compara fingerprints entre as duas últimas coletas | Redis/PostgreSQL reais; cenários de concorrência não benchmarkados |
 | Social tracker (GitHub, GitLab, Bluesky, Mastodon, Meta) | Implementado | Meta exige credenciais oficiais; demais validados com contrato |
 | Entidades, correlação explicável e revisão humana | Implementado | Testes específicos; score é sugestão, não confirmação |
 | Grafo real com filtros, path e exportação JSON | Implementado; nós SVG acessíveis com `<title>` e `aria-label` | Relações persistidas; E2E visual adicional recomendado |
@@ -26,8 +26,9 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Observabilidade: health, readiness, Prometheus | `/live`, `/ready` (PostgreSQL+Redis), `/metrics/prometheus` bloqueado no Caddy | Verificado com `curl /ready`; Caddy bloqueia endpoint |
 | Backup e restore com SHA-256 | Scripts `backup.sh`/`restore.sh`, manifest, smoke test CI | Ensaio de desastre com volumes externos pendente |
 | Frontend acessível e com tratamento de erros | Componentes com `loading`, `error`, `role="alert"`, `useCallback`, paginação explícita, nós SVG com `<title>` | Playwright; inspeção manual |
-| Testes unitários, integração, E2E e CI | 50 testes, PostgreSQL/Redis/Celery/Beat reais, Playwright, CI | Workflow CI verde; E2E visual em produção recomendado |
-| Documentação completa e demonstração pública | Todos os documentos atualizados; `demo_public.py` com tratamento de erros | Smoke test de conectividade |
+| Testes unitários, integração, E2E e CI | 62+ testes: 50 existentes + 12 em `test_endpoints.py` (HTTP, RBAC, CSRF, paginação); Playwright com testes autenticados via `storageState` | Workflow CI verde; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
+| Schemas OpenAPI com `response_model` Pydantic | Todos os endpoints de `core.py` e `collection.py` com schemas declarados; paginação offset e cursor documentadas | `/docs` Swagger UI gerado automaticamente; `npm run types:generate` sincroniza tipos TS |
+| Documentação completa e demonstração pública | Todos os documentos atualizados em 2026-12-08; `demo_public.py` com tratamento de erros | Smoke test de conectividade |
 
 **Legenda de validação**:
 - **Implementado / testado**: código presente e coberto por testes automatizados.

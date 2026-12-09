@@ -56,6 +56,7 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 | `GET` | `/api/v1/monitors` | Lista monitores |
 | `PATCH` | `/api/v1/monitors/{id}` | Atualiza ou pausa monitor |
 | `POST` | `/api/v1/monitors/{id}/run` | Dispara execução imediata |
+| `GET` | `/api/v1/monitors/{id}/diff` | Compara fingerprints entre as duas últimas coletas concluídas; retorna `new`, `removed` e `unchanged` |
 | `POST` | `/api/v1/social-profiles` | Cria perfil social com monitor opcional |
 | `GET` | `/api/v1/social-profiles` | Lista perfis sociais |
 
@@ -63,7 +64,8 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `GET` | `/api/v1/observations` | Lista observações de uma investigação |
+| `GET` | `/api/v1/observations` | Lista observações de uma investigação (paginação offset) |
+| `GET` | `/api/v1/observations/cursor` | Lista observações com paginação cursor-based (`cursor`, `limit`) — estável sob inserções concorrentes |
 | `POST` | `/api/v1/entities` | Cria entidade manualmente |
 | `GET` | `/api/v1/entities` | Lista entidades |
 | `GET` | `/api/v1/search` | Busca por entidades, observações e indicadores persistidos |
@@ -133,9 +135,18 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 | `/health/ready` ou `/ready` | Readiness: verifica PostgreSQL e Redis; retorna `503` se indisponível |
 | `/metrics/prometheus` | Métricas Prometheus (proteger na rede operacional; não expor publicamente) |
 
+## Schemas de resposta
+
+Todos os endpoints retornam schemas Pydantic declarados em `app/schemas.py` e documentados automaticamente no Swagger UI (`/docs`). Listagens retornam `PageOut[T]` com `items` e `total`. A geração de tipos TypeScript para o frontend é feita com:
+
+```bash
+cd apps/web && npm run types:generate   # requer API rodando em localhost:8000
+```
+
 ## Convenções
 
-- Paginação: parâmetros `skip`/`offset` e `limit` em rotas de listagem. Limite máximo varia por rota (50–200).
+- **Paginação offset:** parâmetros `skip`/`offset` e `limit`. Limite máximo varia por rota (50–200). O campo `total` usa uma única query com window function `count(*) OVER()`.
+- **Paginação cursor:** parâmetro `cursor` opaco no formato `{collected_at_iso}_{id}`; retorna `next_cursor` e `has_more`. Preferir para listagens de observações sob inserções concorrentes.
 - Erros de validação: `422 Unprocessable Entity`.
 - Sem autenticação: `401 Unauthorized`.
 - Sem permissão ou fora do escopo: `403 Forbidden` ou `404 Not Found` (objetos fora do escopo retornam 404 para não confirmar existência).

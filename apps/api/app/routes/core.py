@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, or_, over, select
+from sqlalchemy import and_, func, or_, over, select
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -38,9 +38,13 @@ from app.schemas import (
     ConnectorOut,
     DashboardOut,
     EntityOut,
+    InvestigationMemberOut,
     InvestigationOut,
+    ObservationCursorOut,
     ObservationOut,
     PageOut,
+    SearchOut,
+    TimelineOut,
     UserOut,
     WorkspaceItemOut,
 )
@@ -194,7 +198,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
     }
 
 
-@router.get("/search")
+@router.get("/search", response_model=SearchOut)
 def global_search(
     q: str,
     investigation_id: str | None = None,
@@ -261,7 +265,7 @@ def get_investigation(id: str, user: User = Depends(current_user), db: Session =
     return dump(investigation_access(db, user, id))
 
 
-@router.get("/investigations/{id}/members")
+@router.get("/investigations/{id}/members", response_model=PageOut[InvestigationMemberOut])
 def investigation_members(id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     investigation = investigation_access(db, user, id)
     members = db.scalars(select(InvestigationMember).where(InvestigationMember.investigation_id == id)).all()
@@ -375,7 +379,51 @@ def observations(
     )
 
 
-@router.get("/timeline")
+@router.get("/observations/cursor", response_model=ObservationCursorOut)
+def observations_cursor(
+    investigation_id: str,
+    cursor: str | None = None,
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    """Paginação cursor-based para Observations — estável sob inserções concorrentes.
+
+    O cursor é `{collected_at_iso}_{id}`. Retorna `next_cursor` para a próxima
+    página e `has_more=False` quando não há mais resultados.
+    """
+    limit = min(max(limit, 1), 200)
+    investigation_access(db, user, investigation_id)
+
+    q = select(Observation).where(Observation.investigation_id == investigation_id)
+
+    if cursor:
+        try:
+            ts_str, obs_id = cursor.rsplit("_", 1)
+            from datetime import datetime
+            ts = datetime.fromisoformat(ts_str)
+            q = q.where(
+                or_(
+                    Observation.collected_at < ts,
+                    and_(Observation.collected_at == ts, Observation.id < obs_id),
+                )
+            )
+        except (ValueError, AttributeError):
+            raise HTTPException(422, "cursor inválido")
+
+    rows = db.scalars(q.order_by(Observation.collected_at.desc(), Observation.id.desc()).limit(limit + 1)).all()
+
+    has_more = len(rows) > limit
+    items = rows[:limit]
+    next_cursor: str | None = None
+    if has_more and items:
+        last = items[-1]
+        next_cursor = f"{last.collected_at.isoformat()}_{last.id}"
+
+    return {"items": [dump(r) for r in items], "next_cursor": next_cursor, "has_more": has_more}
+
+
+@router.get("/timeline", response_model=PageOut[TimelineOut])
 def timeline(
     investigation_id: str,
     skip: int = 0,

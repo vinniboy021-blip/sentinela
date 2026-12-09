@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { use } from 'react';
+import { api } from '../../src/lib/api';
 
 const SECTION_TO_ENDPOINT: Record<string, string> = {
   investigations: 'investigations',
@@ -16,30 +18,26 @@ const SECTION_TO_ENDPOINT: Record<string, string> = {
 };
 
 export default function Section({ params }: { params: Promise<{ section: string }> }) {
-  const [items, setItems] = useState<unknown[]>([]);
-  const [title, setTitle] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const { section } = use(params);
+  const endpoint = SECTION_TO_ENDPOINT[section] ?? section;
+  const title = section.replaceAll('-', ' ');
 
-  useEffect(() => {
-    params.then(({ section }) => {
-      setTitle(section.replaceAll('-', ' '));
-      const endpoint = SECTION_TO_ENDPOINT[section] ?? section;
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['section', endpoint],
+    queryFn: () => api.section(endpoint),
+  });
 
-      fetch(`/api/v1/${endpoint}?skip=0&limit=50`, { credentials: 'include' })
-        .then((r) => {
-          if (r.status === 401) throw new Error('Sessão expirada. Faça login novamente.');
-          if (r.status === 403) throw new Error('Acesso não autorizado.');
-          if (!r.ok) throw new Error(`Erro ${r.status} ao carregar dados.`);
-          return r.json();
-        })
-        .then((x: { items?: unknown[] } | unknown[]) => {
-          setItems(Array.isArray(x) ? x : (x as { items?: unknown[] }).items ?? []);
-        })
-        .catch((e: Error) => setError(e.message))
-        .finally(() => setLoading(false));
-    });
-  }, [params]);
+  const items = Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? []);
+  const errorMsg =
+    error instanceof Response
+      ? error.status === 401
+        ? 'Sessão expirada. Faça login novamente.'
+        : error.status === 403
+          ? 'Acesso não autorizado.'
+          : `Erro ${error.status} ao carregar dados.`
+      : isError
+        ? 'Erro ao carregar dados.'
+        : '';
 
   return (
     <div className="shell">
@@ -52,12 +50,12 @@ export default function Section({ params }: { params: Promise<{ section: string 
           <p className="muted">
             Dados persistidos no backend. Selecione uma investigação para filtrar os resultados.
           </p>
-          {loading && <p className="muted">Carregando…</p>}
-          {error && <p role="alert" className="error">{error}</p>}
-          {!loading && !error && items.length === 0 && (
+          {isLoading && <p className="muted">Carregando…</p>}
+          {isError && <p role="alert" className="error">{errorMsg}</p>}
+          {!isLoading && !isError && items.length === 0 && (
             <p>Nenhum registro disponível.</p>
           )}
-          {!loading && items.length > 0 && (
+          {!isLoading && items.length > 0 && (
             <pre>{JSON.stringify(items, null, 2)}</pre>
           )}
         </div>

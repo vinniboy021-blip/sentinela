@@ -120,6 +120,53 @@ class ConnectorOut(BaseModel):
     created_at: datetime
 
 
+class TimelineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    event_type: str
+    title: str
+    details: dict[str, Any]
+    created_at: datetime
+
+
+class ThreatIndicatorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    indicator_type: str
+    value: str
+    source: str
+    source_url: str
+    confidence: float
+    data: dict[str, Any]
+    created_at: datetime
+
+
+class MemberUserOut(BaseModel):
+    id: str
+    email: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+
+class InvestigationMemberOut(BaseModel):
+    id: str | None
+    investigation_id: str
+    user_id: str
+    role: str
+    user: MemberUserOut
+
+
+class SearchOut(BaseModel):
+    entities: list[EntityOut]
+    observations: list[ObservationOut]
+    threat_indicators: list[ThreatIndicatorOut]
+
+
 class DashboardOut(BaseModel):
     investigations: int
     observations: int
@@ -127,3 +174,18 @@ class DashboardOut(BaseModel):
     entities: int
     jobs_failed: int
     connectors_healthy: int
+
+
+class ObservationCursorOut(BaseModel):
+    items: list[ObservationOut]
+    next_cursor: str | None
+    has_more: bool
+
+
+class ObservationDiffOut(BaseModel):
+    monitor_id: str
+    run_a_id: str
+    run_b_id: str
+    new: list[str]
+    removed: list[str]
+    unchanged: int

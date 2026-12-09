@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import QueryProvider from '../src/components/QueryProvider';
 import './globals.css';
 
 export const metadata = {
@@ -25,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             __html: `if(window.top!==window.self)window.top.location=window.self.location`,
           }}
         />
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );

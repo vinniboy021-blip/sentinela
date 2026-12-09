@@ -23,8 +23,8 @@ npm run test:e2e
 **Pytest** com fixtures PostgreSQL e Redis reais (`DATABASE_URL`, `REDIS_URL`, `EVIDENCE_PATH`).
 **Ruff** para linting. **mypy** strict para tipos.
 
-Critérios críticos cobertos:
-- Login, CSRF e brute-force bloqueado por IP+email
+Critérios críticos cobertos (incluindo `test_endpoints.py`):
+- Login, CSRF (POST e PATCH), brute-force bloqueado por IP+email
 - Isolamento por investigação em todos os agregados e listas
 - Coleta, normalização e proveniência de observações
 - Deduplicação por fingerprint
@@ -45,6 +45,11 @@ Suíte de testes E2E (`tests/e2e/smoke.spec.ts`):
 - Página de login apresenta campos com `label` acessível (`E-mail`, `Senha`)
 - Credenciais inválidas exibem mensagem de erro com `role="alert"`
 - Botão desabilitado durante envio (estado `loading`)
+- **Dashboard autenticado** (requer `E2E_EMAIL` / `E2E_PASSWORD` e API rodando):
+  - `beforeAll` faz login via API (`POST /api/v1/auth/login`) e persiste cookies em `storageState`
+  - Verifica que o dashboard é exibido sem redirecionar para `/login`
+  - Verifica que analistas veem o link "Criar investigação"
+  - Pulado com `test.skip` quando o usuário de teste não está semeado
 
 ## CI
 
