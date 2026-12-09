@@ -37,11 +37,13 @@ from app.models import (
     Investigation,
     InvestigationMember,
     Monitor,
+    Observation,
     SocialProfile,
     Timeline,
     User,
     utcnow,
 )
+from app.schemas import ObservationDiffOut
 from app.monitoring import create_monitor, pause_monitor, validate_schedule
 
 router = APIRouter(tags=["Coleta e monitoramento"])
@@ -555,3 +557,44 @@ def list_social_profiles(
     if platform:
         statement = statement.where(SocialProfile.platform == platform)
     return page(db, statement, SocialProfile, limit, offset)
+
+
+@router.get("/monitors/{monitor_id}/diff", response_model=ObservationDiffOut)
+def monitor_diff(
+    monitor_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> ObservationDiffOut:
+    monitor = find_authorized(db, user, Monitor, monitor_id)
+
+    runs = db.scalars(
+        select(CollectionRun)
+        .join(CollectionJob, CollectionRun.job_id == CollectionJob.id)
+        .where(CollectionJob.monitor_id == monitor_id, CollectionRun.status == "completed")
+        .order_by(CollectionRun.id.desc())
+        .limit(2)
+    ).all()
+
+    if len(runs) < 2:
+        raise HTTPException(422, "São necessárias pelo menos duas coletas concluídas para gerar o diff")
+
+    run_b, run_a = runs[0], runs[1]
+
+    def fingerprints(job_id: str) -> set[str]:
+        return set(
+            db.scalars(
+                select(Observation.fingerprint).where(Observation.job_id == job_id)
+            ).all()
+        )
+
+    fp_a = fingerprints(run_a.job_id)
+    fp_b = fingerprints(run_b.job_id)
+
+    return ObservationDiffOut(
+        monitor_id=monitor.id,
+        run_a_id=run_a.id,
+        run_b_id=run_b.id,
+        new=sorted(fp_b - fp_a),
+        removed=sorted(fp_a - fp_b),
+        unchanged=len(fp_a & fp_b),
+    )
