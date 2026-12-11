@@ -23,7 +23,7 @@ npm run test:e2e
 **Pytest** com fixtures PostgreSQL e Redis reais (`DATABASE_URL`, `REDIS_URL`, `EVIDENCE_PATH`).
 **Ruff** para linting. **mypy** strict para tipos.
 
-Critérios críticos cobertos (incluindo `test_endpoints.py`):
+Critérios críticos cobertos (incluindo `test_endpoints.py`, `test_collection.py`, `test_intelligence.py`, `test_evidence.py` e demais):
 - Login, CSRF (POST e PATCH), brute-force bloqueado por IP+email
 - Isolamento por investigação em todos os agregados e listas
 - Coleta, normalização e proveniência de observações
@@ -34,6 +34,8 @@ Critérios críticos cobertos (incluindo `test_endpoints.py`):
 - Evidências: upload, integridade SHA-256, versões e download seguro
 - Exportações JSON/CSV/Markdown sem dados inventados
 - SSRF: loopback, IPv6, RFC-1918, metadata, DNS rebinding e redirecionamentos
+- Paginação: `page_window()` com window function, fallback COUNT quando `skip` ultrapassa o total, limites 1–200
+- Cache React Query: invalidação após mutações em investigações e usuários administrativos
 
 ## Frontend
 

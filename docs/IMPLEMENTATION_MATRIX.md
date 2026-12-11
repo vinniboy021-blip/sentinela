@@ -1,6 +1,6 @@
 # Matriz de requisitos e implementação
 
-Revisão de estado em 2026-12-08. A coluna de implementação descreve o código presente;
+Revisão de estado em 2026-12-11. A coluna de implementação descreve o código presente;
 a coluna de validação distingue testes locais, CI e dependências externas.
 
 | Fase / requisito | Implementação | Validação |
@@ -26,9 +26,11 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Observabilidade: health, readiness, Prometheus | `/live`, `/ready` (PostgreSQL+Redis), `/metrics/prometheus` bloqueado no Caddy | Verificado com `curl /ready`; Caddy bloqueia endpoint |
 | Backup e restore com SHA-256 | Scripts `backup.sh`/`restore.sh`, manifest, smoke test CI | Ensaio de desastre com volumes externos pendente |
 | Frontend acessível e com tratamento de erros | Componentes com `loading`, `error`, `role="alert"`, `useCallback`, paginação explícita, nós SVG com `<title>` | Playwright; inspeção manual |
-| Testes unitários, integração, E2E e CI | 62+ testes: 50 existentes + 12 em `test_endpoints.py` (HTTP, RBAC, CSRF, paginação); Playwright com testes autenticados via `storageState` | Workflow CI verde; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
-| Schemas OpenAPI com `response_model` Pydantic | Todos os endpoints de `core.py` e `collection.py` com schemas declarados; paginação offset e cursor documentadas | `/docs` Swagger UI gerado automaticamente; `npm run types:generate` sincroniza tipos TS |
-| Documentação completa e demonstração pública | Todos os documentos atualizados em 2026-12-08; `demo_public.py` com tratamento de erros | Smoke test de conectividade |
+| Testes unitários, integração, E2E e CI | 62 testes: `test_collection` (11), `test_endpoints` (12), `test_connectors_contract` (15+), `test_intelligence` (7), `test_evidence` (5), `test_ai` (5), `test_correlation` (5), `test_core_security` (2); Playwright com testes autenticados via `storageState` | 62/62 passando em 2026-12-11; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
+| Schemas OpenAPI com `response_model` Pydantic | Todos os endpoints de `core.py`, `collection.py` e `intelligence.py` com schemas declarados; paginação offset e cursor documentadas | `/docs` Swagger UI gerado automaticamente; `npm run types:generate` sincroniza tipos TS |
+| Serialização centralizada em `pagination.py` | `dump()`, `page_window()` e `page_simple()` compartilhados pelos três módulos de rotas; `_NEVER_EXPOSE` único para `password_hash`, `token_hash`, `csrf_token`; `intelligence.py` migrado em 2026-12-11 | 62 testes passando; comportamento consistente verificado |
+| Cache React Query e invalidação após mutações | `investigations/new` invalida `['section','investigations']` após POST; `admin/page` invalida `['section','admin/users']` após todas as mutações | Corrigido em 2026-12-11; testado manualmente |
+| Documentação completa e demonstração pública | Todos os documentos atualizados em 2026-12-11; `demo_public.py` com tratamento de erros | Smoke test de conectividade |
 
 **Legenda de validação**:
 - **Implementado / testado**: código presente e coberto por testes automatizados.

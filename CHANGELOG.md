@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.4.1 — correções de bugs e consolidação de módulos (2026-12-11)
+
+### Backend
+
+- **`routes/core.py`** — restaurado import `func` removido por engano; causava `NameError` em runtime no endpoint `/dashboard` ao tentar executar `func.count()`.
+- **`routes/intelligence.py`** — `cast(JSONB)` na rotina de purge de evidências falhava no SQLite (usado nos testes); adicionado fallback para dialetos que não são PostgreSQL, usando varredura completa na investigação quando `JSONB` não está disponível.
+- **`routes/intelligence.py`** — `page()` e `public_record()` locais substituídos por `dump()` e `page_simple()` de `pagination.py`; elimina o terceiro duplicado de serialização e alinha comportamento de exclusão de campos com `core.py` e `collection.py`.
+
+### Frontend
+
+- **`investigations/new/page.tsx`** — `queryClient.invalidateQueries(['section','investigations'])` chamado após `POST` bem-sucedido; sem isso a lista em `/investigations` ficava obsoleta até o `staleTime` de 30 s.
+- **`admin/page.tsx`** — `invalidateQueries(['section','admin/users'])` adicionado após `changeRole`, `toggleActive` e `createUser` para manter o cache React Query em sincronia com o estado local imediato.
+
+### Testes
+
+- Todos os 62 testes passando; dois bugs foram descobertos e corrigidos durante a execução: `NameError` no `/dashboard` e falha de `JSONB` no SQLite.
+
+---
+
 ## 0.4.0 — melhorias de qualidade, performance e DX (2026-12-08)
 
 ### Backend

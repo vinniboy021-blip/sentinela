@@ -30,6 +30,7 @@ flowchart LR
 |---|---|
 | `apps/api/app/auth.py` | Sessões opacas, Argon2id, CSRF, RBAC (string `user.role`), criptografia de conectores |
 | `apps/api/app/schemas.py` | Schemas Pydantic de saída; `response_model=` em todos os endpoints; geração de tipos TS via `openapi-typescript` |
+| `apps/api/app/pagination.py` | Helpers compartilhados: `dump()` (serialização com lista de bloqueio de campos sensíveis), `page_window()` (paginação offset com window function) e `page_simple()` (paginação offset com COUNT explícito) — usados pelos três módulos de rotas |
 | `apps/api/app/collection.py` | Jobs Celery com deduplicação, ingestão de observações e fingerprint |
 | `apps/api/app/monitoring.py` | Monitores recorrentes (intervalo ou cron UTC), recuperação de jobs perdidos |
 | `apps/api/app/connectors/` | Implementações de fontes; `security.py` com `PublicNetworkBackend` DNS-pinned |
