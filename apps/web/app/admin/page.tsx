@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 
 type UserRow = { id: string; email: string; role: string; is_active: boolean; created_at: string };
@@ -23,6 +24,7 @@ export default function AdminPage() {
   const [newRole, setNewRole] = useState<Role>('analyst');
   const [creating, setCreating] = useState(false);
 
+  const queryClient = useQueryClient();
   const csrf = () => sessionStorage.getItem('csrf_token') ?? '';
 
   const load = useCallback(() => {
@@ -48,6 +50,7 @@ export default function AdminPage() {
     });
     if (!r.ok) { setError('Erro ao alterar papel.'); return; }
     setMsg('Papel atualizado.');
+    queryClient.invalidateQueries({ queryKey: ['section', 'admin/users'] });
     load();
   }, [load]);
 
@@ -61,6 +64,7 @@ export default function AdminPage() {
     });
     if (!r.ok) { setError('Erro ao alterar status.'); return; }
     setMsg(active ? 'Usuário ativado.' : 'Usuário desativado.');
+    queryClient.invalidateQueries({ queryKey: ['section', 'admin/users'] });
     load();
   }, [load]);
 
@@ -83,6 +87,7 @@ export default function AdminPage() {
       }
       setMsg('Usuário criado com sucesso.');
       setNewEmail(''); setNewPassword(''); setNewRole('analyst');
+      queryClient.invalidateQueries({ queryKey: ['section', 'admin/users'] });
       load();
     } finally {
       setCreating(false);

@@ -41,6 +41,7 @@ from app.models import (
     User,
     utcnow,
 )
+from app.pagination import dump, page_simple
 from app.reporting import csv_export, generate_report, record_dict
 
 router = APIRouter(tags=["intelligence"])
@@ -48,23 +49,20 @@ DB = Annotated[Session, Depends(get_db)]
 Actor = Annotated[User, Depends(current_user)]
 Identifier = Annotated[str, Field(min_length=1, max_length=36)]
 
+_HIDDEN = frozenset({"storage_key"})
+
 
 def public_record(record: Any) -> dict[str, Any]:
-    result = record_dict(record)
-    # Internal storage paths are not disclosed through HTTP.
-    result.pop("storage_key", None)
+    result = dump(record)
+    for k in _HIDDEN:
+        result.pop(k, None)
     return result
 
 
 def page(db: Session, model: Any, investigation_id: str, limit: int, offset: int) -> dict[str, Any]:
     where = model.investigation_id == investigation_id
-    items: list[Any] = list(
-        db.scalars(select(model).where(where).order_by(model.created_at.desc()).limit(limit).offset(offset))
-    )
-    return {
-        "items": [public_record(item) for item in items],
-        "total": db.scalar(select(func.count()).select_from(model).where(where)),
-    }
+    stmt = select(model).where(where)
+    return page_simple(db, stmt, model, limit, offset)
 
 
 def scoped_record(db: Session, user: User, model: Any, record_id: str, write: bool = False) -> Any:

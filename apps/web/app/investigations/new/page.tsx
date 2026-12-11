@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 
 export default function NewInvestigation() {
@@ -9,6 +10,7 @@ export default function NewInvestigation() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const save = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,6 +35,7 @@ export default function NewInvestigation() {
         return;
       }
 
+      queryClient.invalidateQueries({ queryKey: ['section', 'investigations'] });
       router.push('/investigations');
     } catch {
       setError('Falha de conexão com o servidor.');
