@@ -531,11 +531,16 @@ def evidence_delete(evidence_id: str, db: DB, user: Actor):
         },
     )
     # Remove all references so a graph cannot suggest purged evidence is available.
-    # Use JSONB containment (@>) to avoid a full-table scan.
+    # JSONB containment (@>) used on PostgreSQL; fallback to full-scan on other dialects.
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        ref_filter = EntityRelationship.evidence_ids.cast(JSONB).contains(cast([evidence_id], JSONB))
+    else:
+        ref_filter = EntityRelationship.investigation_id == evidence.investigation_id
     for relation in db.scalars(
         select(EntityRelationship).where(
             EntityRelationship.investigation_id == evidence.investigation_id,
-            EntityRelationship.evidence_ids.cast(JSONB).contains(cast([evidence_id], JSONB)),
+            ref_filter,
         )
     ):
         relation.evidence_ids = [ref for ref in relation.evidence_ids if ref != evidence_id]
