@@ -20,6 +20,7 @@ from app.models import (
     Evidence,
     Investigation,
     InvestigationMember,
+    ThreatIndicator,
     User,
 )
 from app.reporting import csv_export
@@ -255,3 +256,145 @@ def test_indicator_validation_and_export_formula_neutralization():
     output = csv_export([{"value": '=HYPERLINK("bad")', "source": "\t=bad", "plain": "safe"}])
     assert "'=HYPERLINK" in output and "'\t=bad" in output
     assert json.loads(json.dumps({"data": "safe"})) == {"data": "safe"}
+
+
+# ---------------------------------------------------------------------------
+# Testes HTTP adicionais
+# ---------------------------------------------------------------------------
+
+
+def test_evidence_list_pagination_and_storage_key_never_exposed(domain_api):
+    client, _factory, workspace, _private, _actor, _viewer = domain_api
+    for i in range(3):
+        client.post(
+            "/evidence",
+            data={"investigation_id": workspace},
+            files={"file": (f"file{i}.txt", f"content{i}".encode())},
+        )
+    r = client.get("/evidence", params={"investigation_id": workspace, "limit": 2})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] >= 3
+    assert len(body["items"]) == 2
+    for item in body["items"]:
+        assert "storage_key" not in item
+        assert "id" in item and "sha256" in item
+
+
+def test_correlations_list_schema_and_suggest_idempotent(domain_api):
+    client, factory, workspace, _private, _actor, _viewer = domain_api
+    with factory() as db:
+        a = Entity(
+            investigation_id=workspace, type="organization",
+            canonical_value="Acme Corporation", label="Acme",
+        )
+        b = Entity(
+            investigation_id=workspace, type="organization",
+            canonical_value="Acme Corp", label="AcmeCorp",
+        )
+        db.add_all([a, b])
+        db.commit()
+    suggested = client.post("/correlations/suggest", json={"investigation_id": workspace})
+    assert suggested.status_code == 200
+    assert "items" in suggested.json() and "total" in suggested.json()
+
+    r = client.get("/correlations", params={"investigation_id": workspace, "limit": 10})
+    assert r.status_code == 200
+    body = r.json()
+    assert "items" in body and "total" in body
+    assert isinstance(body["items"], list)
+
+
+def test_reports_list_does_not_expose_content(domain_api):
+    client, _factory, workspace, _private, _actor, _viewer = domain_api
+    client.post(
+        "/evidence",
+        data={"investigation_id": workspace},
+        files={"file": ("f.txt", b"data")},
+    )
+    r = client.post("/reports", json={"investigation_id": workspace, "title": "T", "format": "json"})
+    assert r.status_code == 201
+    report_id = r.json()["id"]
+    assert "content" not in r.json()
+
+    listing = client.get("/reports", params={"investigation_id": workspace})
+    assert listing.status_code == 200
+    for item in listing.json()["items"]:
+        assert "content" not in item
+
+    download = client.get(f"/reports/{report_id}/download")
+    assert download.status_code == 200
+    assert download.headers["content-type"] == "application/json"
+
+
+def test_ai_runs_listing_and_response_schema(domain_api):
+    client, _factory, workspace, _private, _actor, _viewer = domain_api
+    client.post(
+        "/evidence",
+        data={"investigation_id": workspace},
+        files={"file": ("ai_test.txt", b"test content for AI")},
+    )
+    r = client.post("/ai/analyze", json={"investigation_id": workspace, "task": "summary"})
+    assert r.status_code == 201
+    run = r.json()
+    assert "id" in run and "response" in run and "model" in run
+
+    listing = client.get("/ai/runs", params={"investigation_id": workspace})
+    assert listing.status_code == 200
+    body = listing.json()
+    assert body["total"] >= 1
+    assert body["items"][0]["id"] == run["id"]
+
+
+def test_threat_indicators_list_pagination(domain_api):
+    client, _factory, workspace, _private, _actor, _viewer = domain_api
+    base = {
+        "investigation_id": workspace,
+        "indicator_type": "domain",
+        "source": "test",
+        "source_url": "https://example.org/feed",
+        "confidence": 0.8,
+    }
+    for domain in ("alpha.example", "beta.example", "gamma.example"):
+        client.post("/threat-indicators", json={**base, "value": domain})
+
+    r = client.get("/threat-indicators", params={"investigation_id": workspace, "limit": 2})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] >= 3
+    assert len(body["items"]) == 2
+
+
+def test_evidence_versions_list_schema(domain_api):
+    client, _factory, workspace, _private, _actor, _viewer = domain_api
+    ev = client.post(
+        "/evidence",
+        data={"investigation_id": workspace},
+        files={"file": ("v.txt", b"v1")},
+    ).json()
+    client.post(f"/evidence/{ev['id']}/versions", files={"file": ("v.txt", b"v2")})
+
+    r = client.get(f"/evidence/{ev['id']}/versions")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 2
+    for item in body["items"]:
+        assert "storage_key" not in item
+        assert "version" in item and "sha256" in item
+
+
+def test_graph_response_schema(domain_api):
+    client, factory, workspace, _private, _actor, _viewer = domain_api
+    with factory() as db:
+        a = Entity(investigation_id=workspace, type="ip", canonical_value="1.2.3.4", label="A")
+        b = Entity(investigation_id=workspace, type="ip", canonical_value="5.6.7.8", label="B")
+        db.add_all([a, b])
+        db.commit()
+    r = client.get("/graph", params={"investigation_id": workspace})
+    assert r.status_code == 200
+    body = r.json()
+    assert "nodes" in body and "edges" in body and "truncated" in body
+    assert len(body["nodes"]) >= 2
+    for node in body["nodes"]:
+        assert "data" in node
+        assert all(k in node["data"] for k in ("id", "label", "type"))

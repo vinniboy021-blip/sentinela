@@ -256,3 +256,141 @@ class SocialProfileOut(BaseModel):
     label: str
     monitor_id: str | None
     created_at: datetime
+
+
+# --- Intelligence schemas ---------------------------------------------------
+
+
+class CorrelationCandidateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    source_entity_id: str
+    target_entity_id: str
+    score: float
+    rule: str
+    explanation: str
+    status: str
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class EntityRelationshipOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    source_entity_id: str
+    target_entity_id: str
+    relationship_type: str
+    status: str
+    confidence: float
+    explanation: str
+    evidence_ids: list[str]
+    created_at: datetime
+
+
+class CorrelationReviewOut(BaseModel):
+    candidate: CorrelationCandidateOut
+    relationship: EntityRelationshipOut
+
+
+class EvidenceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    entity_id: str | None
+    filename: str
+    content_type: str
+    sha256: str
+    size_bytes: int
+    source_url: str
+    collected_at: datetime
+    notes: str
+    retention_until: datetime | None
+    created_at: datetime
+
+
+class EvidenceVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    evidence_id: str
+    version: int
+    sha256: str
+    size_bytes: int
+    created_at: datetime
+
+
+class EvidenceVerifyOut(BaseModel):
+    id: str
+    valid: bool
+    sha256: str
+
+
+class EvidenceDeleteOut(BaseModel):
+    deleted: bool
+    versions_removed: int
+    audit_preserved: bool
+
+
+class ReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    title: str
+    format: str
+    created_at: datetime
+
+
+class AIAnalysisRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    investigation_id: str
+    model: str
+    status: str
+    prompt: str
+    response: dict[str, Any]
+    created_at: datetime
+
+
+class GraphNodeDataOut(BaseModel):
+    id: str
+    label: str
+    type: str
+
+
+class GraphEdgeDataOut(BaseModel):
+    id: str
+    source: str
+    target: str
+    label: str
+    status: str
+    confidence: float
+    explanation: str
+    evidence_ids: list[str]
+
+
+class GraphNodeOut(BaseModel):
+    data: GraphNodeDataOut
+
+
+class GraphEdgeOut(BaseModel):
+    data: GraphEdgeDataOut
+
+
+class GraphOut(BaseModel):
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
+    truncated: bool
+    next_offset: int | None
+
+
+class GraphPathOut(BaseModel):
+    path: list[str]
+    confirmed_only: bool
+    max_depth: int

@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { NetworkError } from '../../src/lib/api';
 
 interface NodeData {
   id: string;
@@ -33,38 +35,44 @@ const COL_WIDTH = 180;
 const ROW_HEIGHT = 100;
 const PADDING = 80;
 
+async function fetchGraph(investigationId: string) {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/v1/graph?investigation_id=${encodeURIComponent(investigationId)}&node_limit=100&edge_limit=250`,
+      { credentials: 'include' }
+    );
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
+  if (!res.ok) throw res;
+  return res.json() as Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
+}
+
 export default function Graph() {
-  const [nodes, setNodes] = useState<GraphNode[]>([]);
-  const [edges, setEdges] = useState<GraphEdge[]>([]);
   const [investigation, setInvestigation] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (!investigation) return;
-    const controller = new AbortController();
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['graph', investigation],
+    queryFn: () => fetchGraph(investigation),
+    enabled: investigation.trim().length > 0,
+  });
 
-    Promise.resolve()
-      .then(() => { setError(''); setLoading(true); })
-      .then(() =>
-        fetch(
-          `/api/v1/graph?investigation_id=${encodeURIComponent(investigation)}&node_limit=100&edge_limit=250`,
-          { credentials: 'include', signal: controller.signal }
-        )
-      )
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((x) => {
-        setNodes(x.nodes ?? []);
-        setEdges(x.edges ?? []);
-      })
-      .catch((e: Error) => { if (e.name !== 'AbortError') setError(e.message); })
-      .finally(() => setLoading(false));
+  const nodes = data?.nodes ?? [];
+  const edges = data?.edges ?? [];
 
-    return () => controller.abort();
-  }, [investigation]);
+  const errorMsg =
+    error instanceof NetworkError
+      ? error.message
+      : error instanceof Response
+        ? error.status === 401
+          ? 'Sessão expirada. Faça login novamente.'
+          : error.status === 403
+            ? 'Acesso não autorizado.'
+            : `Erro ${error.status} ao carregar grafo.`
+        : isError
+          ? 'Erro ao carregar grafo.'
+          : '';
 
   const positions: PositionMap = useMemo(
     () =>
@@ -115,8 +123,8 @@ export default function Graph() {
           <button onClick={exportJson} disabled={nodes.length === 0}>
             Exportar JSON
           </button>
-          {loading && <p className="muted">Carregando…</p>}
-          {error && <p role="alert" className="error">{error}</p>}
+          {isLoading && <p className="muted">Carregando…</p>}
+          {isError && <p role="alert" className="error">{errorMsg}</p>}
         </div>
 
         <div className="card" style={{ overflow: 'auto' }}>
@@ -165,7 +173,7 @@ export default function Graph() {
               );
             })}
           </svg>
-          {nodes.length === 0 && !loading && (
+          {nodes.length === 0 && !isLoading && (
             <p className="muted">Informe uma investigação para carregar relações reais.</p>
           )}
         </div>

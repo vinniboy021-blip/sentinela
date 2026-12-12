@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
+import { NetworkError } from '../../src/lib/api';
 
 type SearchResults = Record<string, unknown[]>;
 
@@ -17,10 +18,15 @@ export default function Search() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `/api/v1/search?q=${encodeURIComponent(query)}`,
-        { credentials: 'include' }
-      );
+      let response: Response;
+      try {
+        response = await fetch(
+          `/api/v1/search?q=${encodeURIComponent(query)}`,
+          { credentials: 'include' }
+        );
+      } catch (cause) {
+        throw new NetworkError(cause);
+      }
 
       if (!response.ok) {
         setError('Informe pelo menos dois caracteres ou faça login.');
@@ -28,8 +34,8 @@ export default function Search() {
       }
 
       setResults(await response.json());
-    } catch {
-      setError('Falha de conexão com o servidor.');
+    } catch (err) {
+      setError(err instanceof NetworkError ? err.message : 'Falha de conexão com o servidor.');
     } finally {
       setLoading(false);
     }

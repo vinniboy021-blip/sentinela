@@ -43,6 +43,20 @@ from app.models import (
 )
 from app.pagination import dump, page_simple
 from app.reporting import csv_export, generate_report, record_dict
+from app.schemas import (
+    AIAnalysisRunOut,
+    CorrelationCandidateOut,
+    CorrelationReviewOut,
+    EvidenceDeleteOut,
+    EvidenceOut,
+    EvidenceVerifyOut,
+    EvidenceVersionOut,
+    GraphOut,
+    GraphPathOut,
+    PageOut,
+    ReportOut,
+    ThreatIndicatorOut,
+)
 
 router = APIRouter(tags=["intelligence"])
 DB = Annotated[Session, Depends(get_db)]
@@ -130,7 +144,7 @@ class ReviewBody(BaseModel):
     evidence_ids: list[Identifier] = Field(default_factory=list, max_length=50)
 
 
-@router.get("/correlations")
+@router.get("/correlations", response_model=PageOut[CorrelationCandidateOut])
 def correlations(
     db: DB,
     user: Actor,
@@ -142,7 +156,7 @@ def correlations(
     return page(db, CorrelationCandidate, investigation_id, limit, offset)
 
 
-@router.post("/correlations/suggest")
+@router.post("/correlations/suggest", response_model=PageOut[CorrelationCandidateOut])
 def suggest(body: InvestigationBody, db: DB, user: Actor):
     investigation_access(db, user, body.investigation_id, write=True)
     # Locks the workspace so concurrent suggestions cannot violate pair uniqueness.
@@ -188,7 +202,7 @@ def suggest(body: InvestigationBody, db: DB, user: Actor):
     return {"items": [public_record(item) for item in created], "total": len(created)}
 
 
-@router.post("/correlations/{candidate_id}/review")
+@router.post("/correlations/{candidate_id}/review", response_model=CorrelationReviewOut)
 def review(candidate_id: str, body: ReviewBody, db: DB, user: Actor):
     candidate = scoped_record(db, user, CorrelationCandidate, candidate_id, write=True)
     db.refresh(candidate, with_for_update=True)
@@ -257,7 +271,7 @@ def review(candidate_id: str, body: ReviewBody, db: DB, user: Actor):
     return {"candidate": public_record(candidate), "relationship": public_record(relation)}
 
 
-@router.get("/graph")
+@router.get("/graph", response_model=GraphOut)
 def graph(
     db: DB,
     user: Actor,
@@ -309,7 +323,7 @@ def graph(
     }
 
 
-@router.get("/graph/path")
+@router.get("/graph/path", response_model=GraphPathOut)
 def path(
     db: DB,
     user: Actor,
@@ -343,7 +357,7 @@ def path(
     }
 
 
-@router.get("/evidence")
+@router.get("/evidence", response_model=PageOut[EvidenceOut])
 def evidence_list(
     db: DB,
     user: Actor,
@@ -355,7 +369,7 @@ def evidence_list(
     return page(db, Evidence, investigation_id, limit, offset)
 
 
-@router.post("/evidence", status_code=201)
+@router.post("/evidence", status_code=201, response_model=EvidenceOut)
 async def upload_evidence(
     db: DB,
     user: Actor,
@@ -447,7 +461,7 @@ def evidence_download(evidence_id: str, db: DB, user: Actor, version: int | None
     )
 
 
-@router.post("/evidence/{evidence_id}/verify")
+@router.post("/evidence/{evidence_id}/verify", response_model=EvidenceVerifyOut)
 def evidence_verify(evidence_id: str, db: DB, user: Actor):
     evidence = scoped_record(db, user, Evidence, evidence_id)
     try:
@@ -466,7 +480,7 @@ def evidence_verify(evidence_id: str, db: DB, user: Actor):
     return {"id": evidence.id, "valid": valid, "sha256": evidence.sha256}
 
 
-@router.get("/evidence/{evidence_id}/versions")
+@router.get("/evidence/{evidence_id}/versions", response_model=PageOut[EvidenceVersionOut])
 def evidence_versions(evidence_id: str, db: DB, user: Actor):
     scoped_record(db, user, Evidence, evidence_id)
     items = db.scalars(
@@ -478,7 +492,7 @@ def evidence_versions(evidence_id: str, db: DB, user: Actor):
     return {"items": records, "total": len(records)}
 
 
-@router.post("/evidence/{evidence_id}/versions", status_code=201)
+@router.post("/evidence/{evidence_id}/versions", status_code=201, response_model=EvidenceVersionOut)
 async def evidence_version_upload(evidence_id: str, db: DB, user: Actor, file: Annotated[UploadFile, File()]):
     evidence = scoped_record(db, user, Evidence, evidence_id, write=True)
     db.refresh(evidence, with_for_update=True)
@@ -513,7 +527,7 @@ async def evidence_version_upload(evidence_id: str, db: DB, user: Actor, file: A
     return public_record(item)
 
 
-@router.delete("/evidence/{evidence_id}")
+@router.delete("/evidence/{evidence_id}", response_model=EvidenceDeleteOut)
 def evidence_delete(evidence_id: str, db: DB, user: Actor):
     evidence = scoped_record(db, user, Evidence, evidence_id, write=True)
     db.refresh(evidence, with_for_update=True)
@@ -559,7 +573,7 @@ class ReportBody(InvestigationBody):
     format: Literal["json", "csv", "md"] = "json"
 
 
-@router.get("/reports")
+@router.get("/reports", response_model=PageOut[ReportOut])
 def reports(
     db: DB,
     user: Actor,
@@ -574,7 +588,7 @@ def reports(
     return result
 
 
-@router.post("/reports", status_code=201)
+@router.post("/reports", status_code=201, response_model=ReportOut)
 def create_report(body: ReportBody, db: DB, user: Actor):
     investigation_access(db, user, body.investigation_id, write=True)
     report = Report(
@@ -614,7 +628,7 @@ class AIBody(InvestigationBody):
     ] = "summary"
 
 
-@router.post("/ai/analyze", status_code=201)
+@router.post("/ai/analyze", status_code=201, response_model=AIAnalysisRunOut)
 async def ai_analyze(body: AIBody, db: DB, user: Actor):
     investigation_access(db, user, body.investigation_id, write=True)
     context = context_for(db, body.investigation_id)
@@ -652,7 +666,7 @@ async def ai_analyze(body: AIBody, db: DB, user: Actor):
     return public_record(run)
 
 
-@router.get("/ai/runs")
+@router.get("/ai/runs", response_model=PageOut[AIAnalysisRunOut])
 def ai_runs(
     db: DB,
     user: Actor,
@@ -673,7 +687,7 @@ class IndicatorBody(InvestigationBody):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-@router.get("/threat-indicators")
+@router.get("/threat-indicators", response_model=PageOut[ThreatIndicatorOut])
 def indicators(
     db: DB,
     user: Actor,
@@ -685,7 +699,7 @@ def indicators(
     return page(db, ThreatIndicator, investigation_id, limit, offset)
 
 
-@router.post("/threat-indicators", status_code=201)
+@router.post("/threat-indicators", status_code=201, response_model=ThreatIndicatorOut)
 def indicator_create(body: IndicatorBody, db: DB, user: Actor):
     investigation_access(db, user, body.investigation_id, write=True)
     try:
