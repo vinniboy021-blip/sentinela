@@ -6,7 +6,7 @@ import secrets
 import threading
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import redis
 from argon2 import PasswordHasher
@@ -84,8 +84,10 @@ def _counter(key: str, window: int, increment: bool = False) -> int:
         if increment:
             # INCR+EXPIRE atomically: no immortal throttle key if a process dies.
             script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n"
-            return int(_redis_client.eval(script, 1, key, window))
-        value = _redis_client.get(key)
+            # redis-py's stubs share a Union[Awaitable, Any] return type between the sync
+            # and async clients; this call always runs on the synchronous client.
+            return cast(int, _redis_client.eval(script, 1, key, str(window)))
+        value = cast(bytes | None, _redis_client.get(key))
         return int(value or 0)
     except redis.RedisError:
         if settings.environment == "production":

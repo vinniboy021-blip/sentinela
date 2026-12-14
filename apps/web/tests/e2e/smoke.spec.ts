@@ -4,8 +4,11 @@ const API = process.env.API_URL ?? 'http://localhost:8000';
 const ANALYST_EMAIL = process.env.E2E_EMAIL ?? 'analyst@sentinela.test';
 const ANALYST_PASSWORD = process.env.E2E_PASSWORD ?? 'sentinela_e2e_pass';
 
-// Shared storage state so the authenticated suite logs in once.
-let storageState: { cookies: { name: string; value: string; domain: string; path: string }[] } | undefined;
+// Shared storage state so the authenticated suite logs in once. Typed from the
+// actual Playwright return value instead of a hand-rolled shape, so new required
+// fields (e.g. `origins`) can't silently drift out of sync with the real API.
+type StorageState = Awaited<ReturnType<Awaited<ReturnType<typeof apiRequest.newContext>>['storageState']>>;
+let storageState: StorageState | undefined;
 
 test.beforeAll(async () => {
   const ctx = await apiRequest.newContext({ baseURL: API });
@@ -27,16 +30,7 @@ test.beforeAll(async () => {
     return;
   }
 
-  const cookies = (await ctx.storageState()).cookies.map((c) => ({
-    name: c.name,
-    value: c.value,
-    domain: c.domain,
-    path: c.path,
-    secure: c.secure,
-    httpOnly: c.httpOnly,
-    sameSite: c.sameSite as 'Strict' | 'Lax' | 'None' | undefined,
-  }));
-  storageState = { cookies };
+  storageState = await ctx.storageState();
   await ctx.dispose();
 });
 

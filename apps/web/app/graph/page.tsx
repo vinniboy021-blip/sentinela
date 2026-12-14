@@ -58,8 +58,8 @@ export default function Graph() {
     enabled: investigation.trim().length > 0,
   });
 
-  const nodes = data?.nodes ?? [];
-  const edges = data?.edges ?? [];
+  const nodes = useMemo(() => data?.nodes ?? [], [data]);
+  const edges = useMemo(() => data?.edges ?? [], [data]);
 
   const errorMsg =
     error instanceof NetworkError

@@ -52,7 +52,7 @@ export default function AdminPage() {
     setMsg('Papel atualizado.');
     queryClient.invalidateQueries({ queryKey: ['section', 'admin/users'] });
     load();
-  }, [load]);
+  }, [load, queryClient]);
 
   const toggleActive = useCallback(async (id: string, active: boolean) => {
     setMsg('');
@@ -66,7 +66,7 @@ export default function AdminPage() {
     setMsg(active ? 'Usuário ativado.' : 'Usuário desativado.');
     queryClient.invalidateQueries({ queryKey: ['section', 'admin/users'] });
     load();
-  }, [load]);
+  }, [load, queryClient]);
 
   const createUser = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +92,7 @@ export default function AdminPage() {
     } finally {
       setCreating(false);
     }
-  }, [newEmail, newPassword, newRole, load]);
+  }, [newEmail, newPassword, newRole, load, queryClient]);
 
   return (
     <div className="shell">

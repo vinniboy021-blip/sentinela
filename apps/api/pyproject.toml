@@ -40,7 +40,11 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-ignore = ["E501", "B008"]
+# E501: linhas longas são aceitas (line-length cobre o essencial).
+# B008: FastAPI Depends()/Query() em default de parâmetro é o padrão do framework.
+# UP046: TypeVar genérico é mantido por compatibilidade ampla com Pydantic;
+#        a sintaxe PEP 695 (class Foo[T]) exige uma versão mínima mais recente.
+ignore = ["E501", "B008", "UP046"]
 
 [tool.mypy]
 python_version = "3.12"

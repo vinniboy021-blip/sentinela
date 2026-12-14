@@ -42,7 +42,7 @@ export default function NewInvestigation() {
     } finally {
       setLoading(false);
     }
-  }, [title, objective, router]);
+  }, [title, objective, router, queryClient]);
 
   return (
     <main className="main">

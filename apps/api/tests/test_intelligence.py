@@ -20,7 +20,6 @@ from app.models import (
     Evidence,
     Investigation,
     InvestigationMember,
-    ThreatIndicator,
     User,
 )
 from app.reporting import csv_export

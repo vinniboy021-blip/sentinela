@@ -1,8 +1,8 @@
 import type { NextConfig } from 'next';
 
-// Security headers are set dynamically (with per-request CSP nonce) by middleware.ts.
+// Security headers are set dynamically (with per-request CSP nonce) by proxy.ts.
 // next.config.ts headers() runs at build time and cannot generate nonces, so it is
-// intentionally left empty here. All security headers are emitted by the middleware.
+// intentionally left empty here. All security headers are emitted by the proxy.
 
 const config: NextConfig = {
   output: 'standalone',

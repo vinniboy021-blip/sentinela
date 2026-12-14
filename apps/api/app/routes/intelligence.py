@@ -42,7 +42,7 @@ from app.models import (
     utcnow,
 )
 from app.pagination import dump, page_simple
-from app.reporting import csv_export, generate_report, record_dict
+from app.reporting import csv_export, generate_report
 from app.schemas import (
     AIAnalysisRunOut,
     CorrelationCandidateOut,

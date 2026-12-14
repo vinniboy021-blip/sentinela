@@ -17,7 +17,6 @@ from app.auth import (
     user_dict,
 )
 from app.db import get_db
-from app.pagination import dump, page_window as page
 from app.models import (
     Alert,
     AuditLog,
@@ -33,6 +32,8 @@ from app.models import (
     WorkspaceItem,
 )
 from app.notifications import deliver
+from app.pagination import dump
+from app.pagination import page_window as page
 from app.schemas import (
     AlertOut,
     AuditLogOut,
@@ -385,8 +386,8 @@ def observations_cursor(
                     and_(Observation.collected_at == ts, Observation.id < obs_id),
                 )
             )
-        except (ValueError, AttributeError):
-            raise HTTPException(422, "cursor inválido")
+        except (ValueError, AttributeError) as exc:
+            raise HTTPException(422, "cursor inválido") from exc
 
     rows = db.scalars(q.order_by(Observation.collected_at.desc(), Observation.id.desc()).limit(limit + 1)).all()
 

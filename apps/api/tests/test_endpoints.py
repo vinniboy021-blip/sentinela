@@ -14,11 +14,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
-from app.auth import current_user, router as auth_router
+from app.auth import router as auth_router
 from app.db import Base, get_db
 from app.models import AuthSession, User
 from app.routes.core import router as core_router
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -159,22 +158,15 @@ def test_csrf_wrong_value_returns_403(db, analyst):
 
 
 def test_csrf_missing_on_patch_returns_403(db, analyst):
-    raw, csrf = _session_for(db, analyst)
+    raw, _csrf = _session_for(db, analyst)
     db.commit()
     app = _make_app(db)
     with TestClient(app) as c:
         c.cookies.set("sentinela_session", raw)
-        c.headers.update({"X-CSRF-Token": csrf})
-        inv_id = c.post("/api/v1/investigations", json={"title": "Para PATCH"}).json()["id"]
-        # Criar um alerta para fazer PATCH — não há endpoint direto; testar via
-        # investigate endpoint PATCH; use um id inexistente para confirmar que
-        # a verificação CSRF ocorre antes da lógica de negócio.
-        c2_app = _make_app(db)
-        with TestClient(c2_app) as c2:
-            c2.cookies.set("sentinela_session", raw)
-            # PATCH sem CSRF token
-            r = c2.patch(f"/api/v1/alerts/00000000-0000-0000-0000-000000000000")
-        assert r.status_code == 403
+        # Não há endpoint direto para criar um alerta; usar um id inexistente é
+        # suficiente para confirmar que a verificação CSRF ocorre antes da lógica de negócio.
+        r = c.patch("/api/v1/alerts/00000000-0000-0000-0000-000000000000")
+    assert r.status_code == 403
 
 
 # ---------------------------------------------------------------------------

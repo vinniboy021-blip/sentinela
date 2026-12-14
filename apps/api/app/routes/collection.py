@@ -29,7 +29,6 @@ from app.collection import (
 from app.connectors.registry import registry
 from app.connectors.security import ConnectorError
 from app.db import get_db
-from app.pagination import dump, page_simple as page
 from app.models import (
     CollectionJob,
     CollectionRun,
@@ -44,6 +43,9 @@ from app.models import (
     User,
     utcnow,
 )
+from app.monitoring import create_monitor, pause_monitor, validate_schedule
+from app.pagination import dump
+from app.pagination import page_simple as page
 from app.schemas import (
     CollectionJobDetailOut,
     CollectionJobOut,
@@ -52,7 +54,6 @@ from app.schemas import (
     PageOut,
     SocialProfileOut,
 )
-from app.monitoring import create_monitor, pause_monitor, validate_schedule
 
 router = APIRouter(tags=["Coleta e monitoramento"])
 
