@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+## 0.4.2 — ferramenta, paginação e divisão de intelligence.py (2026-12-14)
+
+### Backend
+
+- **`routes/intelligence.py`** → **`routes/intelligence/`** (pacote) — dividido em
+  `correlations.py` (correlações + grafo), `evidence.py`, `reports.py`,
+  `ai_analysis.py`, `indicators.py` e `_shared.py` (helpers comuns: `DB`, `Actor`,
+  `public_record`, `page`, `scoped_record`, `audit`, `context_for`,
+  `InvestigationBody`). O arquivo tinha 762 linhas misturando cinco domínios
+  diferentes; `from app.routes.intelligence import router` continua funcionando
+  sem mudanças para quem importa o módulo.
+- **`routes/collection.py`** — `toggle_connector` cancelava runs em um loop por
+  job (N+1: uma query de `CollectionRun` por `CollectionJob` ativo); substituído
+  por uma única query com `job_id.in_(...)`.
+- **`routes/kali.py`** — `response_model=KaliHealthOut` adicionado ao único
+  endpoint que tinha ficado de fora da rodada anterior de schemas Pydantic.
+- **`auth.py`** — `cast()` nos retornos de `_redis_client.eval()`/`.get()`; os
+  stubs do `redis-py` compartilham um tipo `Union[Awaitable, Any]` entre os
+  clients sync e async, e o `window` do rate limit precisa ser `str` (não `int`)
+  para o `ARGV` do script Lua. mypy tinha 3 erros reais (não cosméticos) aqui.
+- **`pyproject.toml`** — `UP046` (sintaxe PEP 695 para genéricos) ignorado
+  deliberadamente; `TypeVar` é mantido por compatibilidade mais ampla com
+  Pydantic, não por preferência de estilo.
+
+### Frontend
+
+- **`[section]/page.tsx`** e **`admin/page.tsx`** — paginação visível (Anterior
+  / Próxima + contagem "X–Y de Z") usando o `total` que a API já retornava e
+  era descartado; antes, com mais de 50 registros, os itens extras
+  desapareciam silenciosamente da tela sem nenhum aviso.
+- **`admin/page.tsx`**, **`investigations/new/page.tsx`** — `queryClient`
+  adicionado às dependências dos `useCallback` que o usam
+  (`react-hooks/exhaustive-deps`).
+- **`graph/page.tsx`** — `nodes`/`edges` derivados de `data` agora memoizados
+  com `useMemo`; antes eram recriados a cada render e invalidavam a
+  memoização de `useMemo`/`useCallback` que dependiam deles.
+- **`middleware.ts`** → **`proxy.ts`** — Next.js 16 renomeou a convenção
+  (`middleware` → `proxy`); comportamento idêntico, remove o aviso de
+  depreciação do build.
+- **`smoke.spec.ts`** — tipo de `storageState` agora inferido do retorno real
+  de `ctx.storageState()` em vez de um shape manual incompleto (faltavam
+  `origins`, `expires`, `httpOnly`, `secure`, `sameSite` obrigatórios), o que
+  quebrava `tsc`; também captura todos os atributos reais do cookie.
+- **`apps/web/package-lock.json`** — estava fora de sincronia com
+  `package.json` desde a adição do React Query e do `openapi-typescript`;
+  `npm ci` (Makefile, Dockerfile, CI) falhava com `EUSAGE`. Regenerado.
+
+### Testes
+
+- Suíte dividida junto com `intelligence.py`; 69/69 testes continuam passando
+  após a reorganização em pacote. `ruff`, `mypy`, `eslint --max-warnings=0`,
+  `tsc --noEmit` e `next build` sem nenhum erro ou warning.
+
+---
+
 ## 0.4.1 — correções de bugs e consolidação de módulos (2026-12-11)
 
 ### Backend

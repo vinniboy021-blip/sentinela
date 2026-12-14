@@ -176,14 +176,21 @@ def toggle_connector(
         raise HTTPException(500, "Estado interno inconsistente: conector não encontrado após sincronização")
     row.enabled = body.enabled
     if not body.enabled:
-        for job in db.scalars(
-            select(CollectionJob)
-            .where(CollectionJob.connector_id == connector_id, CollectionJob.status.in_(ACTIVE_STATUSES))
-            .with_for_update()
-        ):
+        jobs = list(
+            db.scalars(
+                select(CollectionJob)
+                .where(CollectionJob.connector_id == connector_id, CollectionJob.status.in_(ACTIVE_STATUSES))
+                .with_for_update()
+            )
+        )
+        job_ids = [job.id for job in jobs]
+        for job in jobs:
             job.status, job.finished_at = "cancelled", utcnow()
+        if job_ids:
             for run in db.scalars(
-                select(CollectionRun).where(CollectionRun.job_id == job.id, CollectionRun.status == "running")
+                select(CollectionRun).where(
+                    CollectionRun.job_id.in_(job_ids), CollectionRun.status == "running"
+                )
             ):
                 run.status, run.finished_at = "cancelled", utcnow()
     audit(db, user, "connector.toggle", "connector", connector_id, details={"enabled": body.enabled})

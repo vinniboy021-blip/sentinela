@@ -30,13 +30,14 @@ flowchart LR
 |---|---|
 | `apps/api/app/auth.py` | Sessões opacas, Argon2id, CSRF, RBAC (string `user.role`), criptografia de conectores |
 | `apps/api/app/schemas.py` | Schemas Pydantic de saída; `response_model=` em todos os endpoints; geração de tipos TS via `openapi-typescript` |
-| `apps/api/app/pagination.py` | Helpers compartilhados: `dump()` (serialização com lista de bloqueio de campos sensíveis), `page_window()` (paginação offset com window function) e `page_simple()` (paginação offset com COUNT explícito) — usados pelos três módulos de rotas |
+| `apps/api/app/pagination.py` | Helpers compartilhados: `dump()` (serialização com lista de bloqueio de campos sensíveis), `page_window()` (paginação offset com window function) e `page_simple()` (paginação offset com COUNT explícito) — usados por todos os módulos de rotas |
+| `apps/api/app/routes/intelligence/` | Pacote com `correlations.py` (correlações + grafo), `evidence.py`, `reports.py`, `ai_analysis.py`, `indicators.py` e `_shared.py` (helpers comuns de investigação); `router` combinado mantém o mesmo ponto de montagem de quando era um único arquivo |
 | `apps/api/app/collection.py` | Jobs Celery com deduplicação, ingestão de observações e fingerprint |
 | `apps/api/app/monitoring.py` | Monitores recorrentes (intervalo ou cron UTC), recuperação de jobs perdidos |
 | `apps/api/app/connectors/` | Implementações de fontes; `security.py` com `PublicNetworkBackend` DNS-pinned |
 | `apps/api/app/correlation.py` | Sugestões automáticas de vínculos entre entidades (somente dados normalizados) |
 | `apps/api/app/evidence.py` | Armazenamento privado com chaves opacas, `O_EXCL`, `O_NOFOLLOW` e SHA-256 |
-| `apps/api/app/intelligence.py` | Normalização e validação de indicadores defensivos |
+| `apps/api/app/intelligence.py` | Normalização e validação de indicadores defensivos (`safe_source_url`, `validate_indicator`) — não confundir com o pacote de rotas `app/routes/intelligence/` |
 | `apps/api/app/reporting.py` | Exportação JSON/CSV/Markdown com escape de fórmulas CSV e blocos JSON para Markdown |
 | `apps/api/app/ai.py` | Resumo extrativo e hipóteses com citações; Ollama local opcional; sem mutações |
 | `apps/api/app/notifications.py` | SMTP e webhook HMAC SHA-256 com DNS pin; validação de endereço de e-mail |

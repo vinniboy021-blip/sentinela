@@ -13,8 +13,12 @@ function rolePtBr(role: string) {
   return { admin: 'Administrador', analyst: 'Analista', viewer: 'Visualizador' }[role] ?? role;
 }
 
+const PAGE_SIZE = 50;
+
 export default function AdminPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [skip, setSkip] = useState(0);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
 
@@ -28,15 +32,20 @@ export default function AdminPage() {
   const csrf = () => sessionStorage.getItem('csrf_token') ?? '';
 
   const load = useCallback(() => {
-    fetch('/api/v1/admin/users', { credentials: 'include' })
+    fetch(`/api/v1/admin/users?skip=${skip}&limit=${PAGE_SIZE}`, { credentials: 'include' })
       .then((r) => {
         if (r.status === 403) { setError('Acesso restrito a administradores.'); return null; }
         if (!r.ok) { setError('Erro ao carregar usuários.'); return null; }
         return r.json();
       })
-      .then((d) => { if (d) setUsers(Array.isArray(d) ? d : (d.items ?? [])); })
+      .then((d) => {
+        if (!d) return;
+        const items = Array.isArray(d) ? d : (d.items ?? []);
+        setUsers(items);
+        setTotal(Array.isArray(d) ? items.length : (d.total ?? items.length));
+      })
       .catch(() => setError('Erro de rede ao carregar usuários.'));
-  }, []);
+  }, [skip]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -148,7 +157,7 @@ export default function AdminPage() {
 
         {/* Lista de usuários */}
         <div className="card">
-          <h2>Usuários ({users.length})</h2>
+          <h2>Usuários ({total})</h2>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9em' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', textAlign: 'left' }}>
@@ -188,6 +197,19 @@ export default function AdminPage() {
               ))}
             </tbody>
           </table>
+          {total > PAGE_SIZE && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem' }}>
+              <button onClick={() => setSkip((s) => Math.max(0, s - PAGE_SIZE))} disabled={skip === 0}>
+                ← Anterior
+              </button>
+              <span className="muted">
+                {total === 0 ? 0 : skip + 1}–{Math.min(skip + PAGE_SIZE, total)} de {total}
+              </span>
+              <button onClick={() => setSkip((s) => s + PAGE_SIZE)} disabled={skip + PAGE_SIZE >= total}>
+                Próxima →
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Regras de acesso */}

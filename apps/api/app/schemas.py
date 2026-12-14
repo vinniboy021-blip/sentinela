@@ -394,3 +394,10 @@ class GraphPathOut(BaseModel):
     path: list[str]
     confirmed_only: bool
     max_depth: int
+
+
+class KaliHealthOut(BaseModel):
+    status: Literal["disabled", "ready", "unhealthy", "misconfigured", "unreachable"]
+    message: str | None = None
+    http_status: int | None = None
+    detail: str | None = None

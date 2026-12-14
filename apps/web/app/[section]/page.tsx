@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { use } from 'react';
+import { use, useState } from 'react';
 import { NetworkError, api } from '../../src/lib/api';
 
 const SECTION_TO_ENDPOINT: Record<string, string> = {
@@ -17,17 +17,29 @@ const SECTION_TO_ENDPOINT: Record<string, string> = {
   admin: 'admin/users',
 };
 
+const PAGE_SIZE = 50;
+
 export default function Section({ params }: { params: Promise<{ section: string }> }) {
   const { section } = use(params);
   const endpoint = SECTION_TO_ENDPOINT[section] ?? section;
   const title = section.replaceAll('-', ' ');
+  const [skip, setSkip] = useState(0);
+  const [prevEndpoint, setPrevEndpoint] = useState(endpoint);
+
+  // Volta para a primeira página ao trocar de seção (ajuste de estado durante
+  // o render, conforme recomendado pelo React, em vez de um efeito).
+  if (endpoint !== prevEndpoint) {
+    setPrevEndpoint(endpoint);
+    setSkip(0);
+  }
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['section', endpoint],
-    queryFn: () => api.section(endpoint),
+    queryKey: ['section', endpoint, skip],
+    queryFn: () => api.section(endpoint, skip, PAGE_SIZE),
   });
 
   const items = Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? []);
+  const total = Array.isArray(data) ? items.length : ((data as { total?: number })?.total ?? items.length);
   const errorMsg =
     error instanceof NetworkError
       ? error.message
@@ -40,6 +52,11 @@ export default function Section({ params }: { params: Promise<{ section: string 
         : isError
           ? 'Erro ao carregar dados.'
           : '';
+
+  const rangeStart = total === 0 ? 0 : skip + 1;
+  const rangeEnd = Math.min(skip + PAGE_SIZE, total);
+  const hasPrev = skip > 0;
+  const hasNext = skip + PAGE_SIZE < total;
 
   return (
     <div className="shell">
@@ -58,7 +75,20 @@ export default function Section({ params }: { params: Promise<{ section: string 
             <p>Nenhum registro disponível.</p>
           )}
           {!isLoading && items.length > 0 && (
-            <pre>{JSON.stringify(items, null, 2)}</pre>
+            <>
+              <pre>{JSON.stringify(items, null, 2)}</pre>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem' }}>
+                <button onClick={() => setSkip((s) => Math.max(0, s - PAGE_SIZE))} disabled={!hasPrev}>
+                  ← Anterior
+                </button>
+                <span className="muted">
+                  {rangeStart}–{rangeEnd} de {total}
+                </span>
+                <button onClick={() => setSkip((s) => s + PAGE_SIZE)} disabled={!hasNext}>
+                  Próxima →
+                </button>
+              </div>
+            </>
           )}
         </div>
       </main>
