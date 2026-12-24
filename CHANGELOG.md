@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.4.3 — correções da revisão completa do código (2026-12-24)
+
+### Correções
+
+- **`docker-compose.override.yml` → `docker-compose.dev.yml`** — o override referenciava `build.target: dev`, estágio que nenhum Dockerfile tinha; o `docker compose up --build` documentado falhava. Os Dockerfiles ganharam os estágios `dev` e `production` (o último continua sendo o alvo padrão) e o arquivo deixou de ser carregado automaticamente, para não forçar `ENVIRONMENT=development` em hosts de produção. Uso: `make dev`.
+- **`GET /monitors/{id}/diff`** — nunca funcionava: filtrava runs `completed` (o worker grava `succeeded`), ordenava por UUID aleatório e comparava fingerprints que nunca coincidem (coletas sem mudança não gravam observações). Agora compara o estado das observações do monitor ao fim das duas últimas coletas bem-sucedidas; coberto por teste com o worker real.
+- **Frontend `[section]`** — Observações, Entidades, Evidências e Relatórios retornavam 422 (exigem `investigation_id`); a página ganhou seletor de investigação. A paginação passou a usar `skip` ou `offset` conforme o endpoint (monitores, evidências e relatórios paginam por `offset` e mostravam sempre a primeira página).
+- **`GET /audit`** — eventos sem investigação (login, alterações de usuário, conectores) nunca apareciam, nem para administradores. `/audit`, `/workspace-items` e `/admin/connectors` agora aceitam `skip`/`limit` e têm ordenação estável; `skip` negativo é ajustado e `limit` de `/search` é limitado.
+- **IA local (Ollama)** — `validate_public_url` rejeitava `http://ollama:11434`, então toda análise caía em `fallback`. Novo `validate_model_url` aceita hosts internos e bloqueia credenciais, query e endereços link-local/não especificados.
+- **Caddy** — removida a `Content-Security-Policy` estática (`script-src 'self'`), que bloqueava os scripts inline com nonce do Next; a CSP vem apenas do `proxy.ts` (com `unsafe-eval` só fora de produção).
+- **Redis** — `maxmemory-policy` volta a `noeviction`: o mesmo Redis guarda a fila do Celery e os contadores de login, que `allkeys-lru` podia evictar.
+- **Limite global de requisições** — `request_rate_limit` existia, mas nenhuma rota o usava; agora protege todos os routers `/api/v1` (fail-open se o Redis cair; o login segue fail-closed).
+- **CSRF** — header `X-CSRF-Token` com caracteres não-ASCII causava 500; agora 403.
+- **`pause_monitor`** — mesma consulta N+1 de `toggle_connector` removida.
+
+### Testes
+
+- 76 testes (eram 69): diff de monitor ponta a ponta, auditoria de admin, paginação, CSRF não-ASCII, rate limit global e validação da URL do modelo local.
+
+---
+
 ## 0.4.2 — ferramenta, paginação e divisão de intelligence.py (2026-12-14)
 
 ### Backend
@@ -92,7 +113,7 @@
 ### Infra / DevEx
 
 - **`docker-compose.yml`** — `maxmemory-policy` do Redis corrigido de `noeviction` para `allkeys-lru`; healthcheck adicionado ao serviço `worker` Celery.
-- **`docker-compose.override.yml`** (novo) — overrides de desenvolvimento com `uvicorn --reload`, volume mount de código-fonte como `:ro` e hot-reload do frontend Next.js; ativado automaticamente por `docker compose up`.
+- **`docker-compose.override.yml`** (novo; renomeado para `docker-compose.dev.yml` na 0.4.3) — overrides de desenvolvimento com `uvicorn --reload`, volume mount de código-fonte como `:ro` e hot-reload do frontend Next.js; ativado automaticamente por `docker compose up` (a partir da 0.4.3, apenas via `make dev`).
 
 ### Frontend
 

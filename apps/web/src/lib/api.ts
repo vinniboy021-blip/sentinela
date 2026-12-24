@@ -24,11 +24,24 @@ export function csrfHeaders(): HeadersInit {
   return { 'Content-Type': 'application/json', 'X-CSRF-Token': token };
 }
 
+export interface SectionOptions {
+  page?: number;
+  limit?: number;
+  /** Nome do parâmetro de deslocamento: a API usa `skip` em core e `offset` em coleta/inteligência. */
+  pageParam?: 'skip' | 'offset';
+  params?: Record<string, string>;
+}
+
 export const api = {
   me: () => apiFetch<{ user: { id: string; email: string; role: string } }>('/api/v1/auth/me'),
   dashboard: () => apiFetch<DashboardOut>('/api/v1/dashboard'),
   investigations: (skip = 0, limit = 50) =>
     apiFetch<PageOut<Investigation>>(`/api/v1/investigations?skip=${skip}&limit=${limit}`),
-  section: (endpoint: string, skip = 0, limit = 50) =>
-    apiFetch<PageOut<unknown> | unknown[]>(`/api/v1/${endpoint}?skip=${skip}&limit=${limit}`),
+  section: (
+    endpoint: string,
+    { page = 0, limit = 50, pageParam = 'skip', params = {} }: SectionOptions = {},
+  ) => {
+    const query = new URLSearchParams({ ...params, [pageParam]: String(page), limit: String(limit) });
+    return apiFetch<PageOut<unknown> | unknown[]>(`/api/v1/${endpoint}?${query}`);
+  },
 };

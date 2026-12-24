@@ -10,6 +10,13 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
+# Desenvolvimento (docker-compose.dev.yml): dependências instaladas, código montado.
+FROM deps AS dev
+ENV NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000
+CMD ["npm", "run", "dev"]
+
+# Estágio final (alvo padrão do build): produção.
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production \

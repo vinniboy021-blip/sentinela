@@ -262,3 +262,46 @@ def test_job_api_and_cross_investigation_authorization(
     user.role = "viewer"
     db.commit()
     assert client.post("/api/v1/jobs", json=body).status_code == 403
+
+
+def test_monitor_diff_compares_state_after_the_two_latest_successful_runs(
+    client: Any, db: Any, investigation: Any, source: Any
+) -> None:
+    from app.monitoring import create_monitor
+
+    monitor = create_monitor(
+        db, investigation_id=investigation.id, connector_id="test", query="explicit fixture", interval_seconds=60
+    )
+    db.commit()
+    url = f"/api/v1/monitors/{monitor.id}/diff"
+
+    def run() -> None:
+        record = collection.create_job(
+            db,
+            investigation_id=investigation.id,
+            connector_id="test",
+            query="explicit fixture",
+            monitor_id=monitor.id,
+        )
+        db.commit()
+        assert collection.run_collection.run(record.id)["status"] == "succeeded"
+        db.expire_all()
+
+    run()
+    assert client.get(url).status_code == 422  # only one successful run so far
+
+    source.items = [observation({"title": "test fixture", "followers": 11})]
+    run()
+    first, second = (
+        row.fingerprint for row in db.scalars(select(Observation).order_by(Observation.created_at))
+    )
+    diff = client.get(url)
+    assert diff.status_code == 200, diff.text
+    assert diff.json()["new"] == [second]
+    assert diff.json()["removed"] == [first]
+    assert diff.json()["unchanged"] == 0
+
+    run()  # no change: stores no observation, state is identical between the last two runs
+    unchanged = client.get(url).json()
+    assert unchanged["new"] == [] and unchanged["removed"] == []
+    assert unchanged["unchanged"] == 1

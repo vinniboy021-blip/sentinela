@@ -103,9 +103,17 @@ def _counter(key: str, window: int, increment: bool = False) -> int:
 
 
 def request_rate_limit(request: Request) -> None:
+    """Global per-IP limit. Fails open if the counter store is down: the login throttle
+    (which fails closed in production) remains the brute-force control."""
     identity = request.client.host if request.client else "unknown"
     key = "sentinela:rate:" + hashlib.sha256(identity.encode()).hexdigest()
-    if _counter(key, 60, increment=True) > settings.rate_limit_per_minute:
+    try:
+        count = _counter(key, 60, increment=True)
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            return
+        raise
+    if count > settings.rate_limit_per_minute:
         raise HTTPException(429, "Limite de requisições atingido", headers={"Retry-After": "60"})
 
 
@@ -122,7 +130,8 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
         raise HTTPException(401, "Usuário inativo")
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         csrf = request.headers.get("X-CSRF-Token", "")
-        if not secrets.compare_digest(session.csrf_token, csrf):
+        # Bytes avoid TypeError on non-ASCII header values (Starlette decodes as latin-1).
+        if not secrets.compare_digest(session.csrf_token.encode(), csrf.encode()):
             raise HTTPException(403, "Token CSRF inválido")
         origin = request.headers.get("origin")
         if origin and origin not in settings.allowed_origins:

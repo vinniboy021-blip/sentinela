@@ -3,7 +3,7 @@ COMPOSE ?= docker compose
 PYTHON ?= .venv/bin/python
 EMAIL ?=
 BACKUP ?=
-.PHONY: setup install up prod down restart logs health migrate admin backup restore purge test integration e2e lint audit check connectors
+.PHONY: setup install up dev prod down restart logs health migrate admin backup restore purge test integration e2e lint audit check connectors
 setup:
 	python3 scripts/setup_env.py
 install:
@@ -12,6 +12,8 @@ install:
 	cd apps/web && npm ci
 up:
 	$(COMPOSE) up -d --build
+dev:
+	$(COMPOSE) -f docker-compose.yml -f docker-compose.dev.yml up --build
 prod:
 	$(COMPOSE) -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 down:

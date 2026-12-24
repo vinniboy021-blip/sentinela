@@ -1,6 +1,6 @@
-# Overrides para desenvolvimento local: hot-reload da API e frontend.
-# Ativado automaticamente por `docker compose up` (sem flag extra).
-# NÃO usar em produção.
+# Overrides de desenvolvimento local: hot-reload da API e do frontend.
+# Uso explícito (nunca carregado automaticamente, para não vazar para produção):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 name: sentinela
 services:
   api:

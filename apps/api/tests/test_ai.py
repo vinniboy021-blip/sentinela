@@ -49,3 +49,22 @@ def test_empty_database_has_no_invented_citations():
 def test_unsupported_task_rejected():
     with pytest.raises(ValueError):
         cited_summary({}, "delete_evidence")
+
+
+def test_local_model_url_allows_internal_services_but_not_metadata_or_credentials():
+    import pytest
+
+    from app.ai import validate_model_url
+
+    assert validate_model_url("http://ollama:11434") == "http://ollama:11434"
+    assert validate_model_url("http://127.0.0.1:11434")
+    for bad in (
+        "http://169.254.169.254/latest",
+        "http://0.0.0.0:11434",
+        "ftp://ollama:11434",
+        "http://user:pw@ollama:11434",
+        "http://ollama:11434/?x=1",
+        "http://ollama:notaport",
+    ):
+        with pytest.raises(ValueError):
+            validate_model_url(bad)

@@ -84,8 +84,11 @@ def pause_monitor(db: Session, monitor: Monitor) -> None:
     ).all()
     for job in jobs:
         job.status, job.finished_at = "cancelled", utcnow()
+    if jobs:
         for run in db.scalars(
-            select(CollectionRun).where(CollectionRun.job_id == job.id, CollectionRun.status == "running")
+            select(CollectionRun).where(
+                CollectionRun.job_id.in_([job.id for job in jobs]), CollectionRun.status == "running"
+            )
         ):
             run.status, run.finished_at = "cancelled", utcnow()
 

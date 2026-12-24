@@ -18,3 +18,9 @@ EXPOSE 8000
 # with _RealIPMiddleware, which already reads X-Forwarded-For only from loopback
 # and private-network peers (the Caddy container arrives on a Docker bridge address).
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Desenvolvimento: mesma imagem; o código-fonte é montado por docker-compose.dev.yml.
+FROM runtime AS dev
+
+# Estágio final (alvo padrão do build): produção.
+FROM runtime AS production

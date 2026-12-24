@@ -19,6 +19,7 @@ def page_window(db: Session, q: Any, skip: int = 0, limit: int = 50) -> dict[str
     always receive the real total rather than 0.
     """
     limit = min(max(limit, 1), 200)
+    skip = max(skip, 0)
     count_col = over(func.count()).label("_total")
     rows = db.execute(q.add_columns(count_col).offset(skip).limit(limit)).all()
     if rows:
@@ -32,6 +33,7 @@ def page_simple(db: Session, statement: Any, model: Any, limit: int, offset: int
     """Offset pagination with an explicit COUNT — used by collection routes whose
     queries are ordered by a column that varies per model."""
     limit = min(max(limit, 1), 200)
+    offset = max(offset, 0)
     total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
     records = db.scalars(statement.order_by(model.created_at.desc()).limit(limit).offset(offset)).all()
     return {"items": [dump(item) for item in records], "total": total}

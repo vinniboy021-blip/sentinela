@@ -20,6 +20,7 @@ from app.auth import (
 )
 from app.collection import (
     ACTIVE_STATUSES,
+    as_utc,
     create_job,
     dispatch_pending,
     effective_config,
@@ -571,13 +572,23 @@ def monitor_diff(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> ObservationDiffOut:
+    """Compare the monitor's observation state after its two latest successful runs.
+
+    Runs that detect no change store no observations, so the state after a run is the
+    latest observation per external_id created up to that run's end. A changed record
+    appears as a new fingerprint (new) and its superseded fingerprint (removed).
+    """
     monitor = find_authorized(db, user, Monitor, monitor_id)
 
     runs = db.scalars(
         select(CollectionRun)
         .join(CollectionJob, CollectionRun.job_id == CollectionJob.id)
-        .where(CollectionJob.monitor_id == monitor_id, CollectionRun.status == "completed")
-        .order_by(CollectionRun.id.desc())
+        .where(
+            CollectionJob.monitor_id == monitor_id,
+            CollectionRun.status == "succeeded",
+            CollectionRun.finished_at.is_not(None),
+        )
+        .order_by(CollectionRun.finished_at.desc(), CollectionRun.started_at.desc())
         .limit(2)
     ).all()
 
@@ -585,17 +596,23 @@ def monitor_diff(
         raise HTTPException(422, "São necessárias pelo menos duas coletas concluídas para gerar o diff")
 
     run_b, run_a = runs[0], runs[1]
+    end_a, end_b = as_utc(run_a.finished_at), as_utc(run_b.finished_at)  # type: ignore[arg-type]
 
-    def fingerprints(job_id: str) -> set[str]:
-        return set(
-            db.scalars(
-                select(Observation.fingerprint).where(Observation.job_id == job_id)
-            ).all()
-        )
+    rows = db.execute(
+        select(Observation.external_id, Observation.fingerprint, Observation.created_at)
+        .where(Observation.monitor_id == monitor_id)
+        .order_by(Observation.created_at, Observation.id)
+    ).all()
+    state_a: dict[str, str] = {}
+    state_b: dict[str, str] = {}
+    for external_id, fingerprint, created_at in rows:
+        created = as_utc(created_at)
+        if created <= end_b:
+            state_b[external_id] = fingerprint
+        if created <= end_a:
+            state_a[external_id] = fingerprint
 
-    fp_a = fingerprints(run_a.job_id)
-    fp_b = fingerprints(run_b.job_id)
-
+    fp_a, fp_b = set(state_a.values()), set(state_b.values())
     return ObservationDiffOut(
         monitor_id=monitor.id,
         run_a_id=run_a.id,

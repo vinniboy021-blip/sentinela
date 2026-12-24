@@ -187,6 +187,7 @@ def global_search(
     """Search only persisted, investigation-scoped records; no remote enumeration."""
     if len(q.strip()) < 2:
         raise HTTPException(422, "A busca exige pelo menos dois caracteres")
+    limit = min(max(limit, 1), 200)
     term = f"%{q.strip()}%"
     if investigation_id:
         investigation_access(db, user, investigation_id)
@@ -478,22 +479,41 @@ def workspace(body: WorkspaceIn, user: User = Depends(current_user), db: Session
 
 
 @router.get("/workspace-items", response_model=PageOut[WorkspaceItemOut])
-def workspaces(investigation_id: str = Query(min_length=1, max_length=36), user: User = Depends(current_user), db: Session = Depends(get_db)):
+def workspaces(
+    investigation_id: str = Query(min_length=1, max_length=36),
+    skip: int = 0,
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
     investigation_access(db, user, investigation_id)
-    return page(db, select(WorkspaceItem).where(WorkspaceItem.investigation_id == investigation_id))
+    return page(
+        db,
+        select(WorkspaceItem)
+        .where(WorkspaceItem.investigation_id == investigation_id)
+        .order_by(WorkspaceItem.created_at.desc(), WorkspaceItem.id),
+        skip,
+        limit,
+    )
 
 
 @router.get("/audit", response_model=PageOut[AuditLogOut])
 def audit_log(
-    investigation_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)
+    investigation_id: str | None = None,
+    skip: int = 0,
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
 ):
-    q = select(AuditLog).order_by(AuditLog.created_at.desc())
+    q = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id)
     if investigation_id:
         investigation_access(db, user, investigation_id)
         q = q.where(AuditLog.investigation_id == investigation_id)
-    else:
+    elif user.role != "admin":
         q = q.where(AuditLog.investigation_id.in_(allowed_investigations(db, user)))
-    return page(db, q)
+    # Admins see every event, including login and administrative ones that have no
+    # investigation (investigation_id IS NULL), which an IN (...) filter would drop.
+    return page(db, q, skip, limit)
 
 
 @router.get("/admin/users", response_model=PageOut[UserOut])
@@ -559,5 +579,7 @@ def patch_user_active(
 
 
 @router.get("/admin/connectors", response_model=PageOut[ConnectorOut])
-def connectors(_: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return page(db, select(Connector))
+def connectors(
+    skip: int = 0, limit: int = 50, _: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    return page(db, select(Connector).order_by(Connector.id), skip, limit)

@@ -5,37 +5,66 @@ import Link from 'next/link';
 import { use, useState } from 'react';
 import { NetworkError, api } from '../../src/lib/api';
 
-const SECTION_TO_ENDPOINT: Record<string, string> = {
-  investigations: 'investigations',
-  alerts: 'alerts',
-  evidence: 'evidence',
-  reports: 'reports',
-  monitors: 'monitors',
-  entities: 'entities',
-  results: 'observations',
-  sources: 'connectors',
-  admin: 'admin/users',
+interface SectionConfig {
+  endpoint: string;
+  pageParam: 'skip' | 'offset';
+  /** O endpoint exige `investigation_id`; a página mostra um seletor. */
+  needsInvestigation?: boolean;
+}
+
+const SECTIONS: Record<string, SectionConfig> = {
+  investigations: { endpoint: 'investigations', pageParam: 'skip' },
+  alerts: { endpoint: 'alerts', pageParam: 'skip' },
+  evidence: { endpoint: 'evidence', pageParam: 'offset', needsInvestigation: true },
+  reports: { endpoint: 'reports', pageParam: 'offset', needsInvestigation: true },
+  monitors: { endpoint: 'monitors', pageParam: 'offset' },
+  entities: { endpoint: 'entities', pageParam: 'skip', needsInvestigation: true },
+  results: { endpoint: 'observations', pageParam: 'skip', needsInvestigation: true },
+  sources: { endpoint: 'connectors', pageParam: 'skip' },
+  admin: { endpoint: 'admin/users', pageParam: 'skip' },
 };
 
 const PAGE_SIZE = 50;
 
+type InvestigationOption = { id: string; title: string };
+
 export default function Section({ params }: { params: Promise<{ section: string }> }) {
   const { section } = use(params);
-  const endpoint = SECTION_TO_ENDPOINT[section] ?? section;
+  const config = SECTIONS[section] ?? { endpoint: section, pageParam: 'skip' as const };
+  const { endpoint, pageParam, needsInvestigation = false } = config;
   const title = section.replaceAll('-', ' ');
-  const [skip, setSkip] = useState(0);
-  const [prevEndpoint, setPrevEndpoint] = useState(endpoint);
 
-  // Volta para a primeira página ao trocar de seção (ajuste de estado durante
-  // o render, conforme recomendado pelo React, em vez de um efeito).
-  if (endpoint !== prevEndpoint) {
-    setPrevEndpoint(endpoint);
+  const [chosen, setChosen] = useState('');
+  const [skip, setSkip] = useState(0);
+
+  // A chave 'section' mantém a invalidação por prefixo usada nas telas de criação.
+  const picker = useQuery({
+    queryKey: ['section', 'investigations', 'picker'],
+    queryFn: () => api.investigations(0, 200),
+    enabled: needsInvestigation,
+  });
+  const options = (picker.data?.items ?? []) as InvestigationOption[];
+  const investigationId = needsInvestigation ? chosen || options[0]?.id || '' : '';
+
+  // Volta para a primeira página ao trocar de seção ou de investigação (ajuste de
+  // estado durante o render, como recomenda o React, em vez de um efeito).
+  const scope = `${endpoint}|${investigationId}`;
+  const [prevScope, setPrevScope] = useState(scope);
+  if (scope !== prevScope) {
+    setPrevScope(scope);
     setSkip(0);
   }
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['section', endpoint, skip],
-    queryFn: () => api.section(endpoint, skip, PAGE_SIZE),
+    queryKey: ['section', endpoint, investigationId, skip],
+    queryFn: () =>
+      api.section(endpoint, {
+        page: skip,
+        limit: PAGE_SIZE,
+        pageParam,
+        params: investigationId ? { investigation_id: investigationId } : {},
+      }),
+    enabled: !needsInvestigation || investigationId !== '',
   });
 
   const items = Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? []);
@@ -57,6 +86,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
   const rangeEnd = Math.min(skip + PAGE_SIZE, total);
   const hasPrev = skip > 0;
   const hasNext = skip + PAGE_SIZE < total;
+  const waitingForInvestigation = needsInvestigation && investigationId === '';
 
   return (
     <div className="shell">
@@ -66,12 +96,37 @@ export default function Section({ params }: { params: Promise<{ section: string 
       <main className="main">
         <h1 style={{ textTransform: 'capitalize' }}>{title}</h1>
         <div className="card">
-          <p className="muted">
-            Dados persistidos no backend. Selecione uma investigação para filtrar os resultados.
-          </p>
-          {isLoading && <p className="muted">Carregando…</p>}
+          {needsInvestigation && (
+            <p>
+              <label>
+                Investigação
+                <br />
+                <select
+                  value={investigationId}
+                  onChange={(e) => setChosen(e.target.value)}
+                  disabled={options.length === 0}
+                >
+                  {options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </p>
+          )}
+          {waitingForInvestigation && picker.isLoading && <p className="muted">Carregando…</p>}
+          {waitingForInvestigation && !picker.isLoading && (
+            <p>
+              {picker.isError
+                ? 'Não foi possível carregar as investigações.'
+                : 'Nenhuma investigação disponível. '}
+              {!picker.isError && <Link href="/investigations/new">Criar investigação</Link>}
+            </p>
+          )}
+          {!waitingForInvestigation && isLoading && <p className="muted">Carregando…</p>}
           {isError && <p role="alert" className="error">{errorMsg}</p>}
-          {!isLoading && !isError && items.length === 0 && (
+          {!waitingForInvestigation && !isLoading && !isError && items.length === 0 && (
             <p>Nenhum registro disponível.</p>
           )}
           {!isLoading && items.length > 0 && (

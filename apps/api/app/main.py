@@ -1,6 +1,6 @@
 import ipaddress
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from prometheus_client import make_asgi_app
@@ -10,6 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.auth import request_rate_limit
 from app.auth import router as auth_router
 from app.config import settings
 from app.db import SessionLocal
@@ -48,6 +49,7 @@ class _RealIPMiddleware(BaseHTTPMiddleware):
 
 
 configure_logging()
+_RATE_LIMIT = [Depends(request_rate_limit)]
 _is_production = settings.environment == "production"
 app = FastAPI(
     title="Sentinela API",
@@ -67,11 +69,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
-app.include_router(auth_router, prefix="/api/v1")
-app.include_router(core_router, prefix="/api/v1")
-app.include_router(kali_router, prefix="/api/v1")
-app.include_router(collection_router, prefix="/api/v1")
-app.include_router(intelligence_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1", dependencies=_RATE_LIMIT)
+app.include_router(core_router, prefix="/api/v1", dependencies=_RATE_LIMIT)
+app.include_router(kali_router, prefix="/api/v1", dependencies=_RATE_LIMIT)
+app.include_router(collection_router, prefix="/api/v1", dependencies=_RATE_LIMIT)
+app.include_router(intelligence_router, prefix="/api/v1", dependencies=_RATE_LIMIT)
 if settings.metrics_enabled:
     # /metrics/prometheus is blocked at the Caddy edge for external traffic.
     # Guard it here too so direct access to the API port (e.g. during development

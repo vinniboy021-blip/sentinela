@@ -27,7 +27,7 @@ de conteúdo publicamente acessível não elimina obrigações de finalidade, au
 | XXE | `defusedxml` com `forbid_dtd=True`, `forbid_entities=True`, `forbid_external=True` no conector RSS |
 | CSV injection | Células com `=`, `+`, `-`, `@`, `\t`, `\r` prefixadas com `'` antes do export |
 | Header injection | `recipient` em `POST /alerts/{id}/deliver` validado como `EmailStr` (Pydantic) + `_validate_recipient()` com regex; rejeita `\n`/`\r` e endereços > 320 chars |
-| Headers HTTP | Caddy e Next.js servem `X-Frame-Options: DENY`, `Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `HSTS com preload` |
+| Headers HTTP | Caddy serve HSTS, `X-Frame-Options: DENY`, `Permissions-Policy`, `Referrer-Policy` e `X-Content-Type-Options`; o Next.js (`proxy.ts`) emite a `Content-Security-Policy` com nonce por requisição (o Caddy não define CSP própria, pois uma política estática bloquearia os scripts inline do Next). Resumo dos cabeçalhos: `X-Frame-Options: DENY`, `Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `HSTS com preload` |
 | Auditoria | Toda ação de escrita registrada em `audit_logs` com usuário, objeto e investigação |
 
 ## Produção

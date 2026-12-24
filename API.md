@@ -56,7 +56,7 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 | `GET` | `/api/v1/monitors` | Lista monitores |
 | `PATCH` | `/api/v1/monitors/{id}` | Atualiza ou pausa monitor |
 | `POST` | `/api/v1/monitors/{id}/run` | Dispara execução imediata |
-| `GET` | `/api/v1/monitors/{id}/diff` | Compara fingerprints entre as duas últimas coletas concluídas; retorna `new`, `removed` e `unchanged` |
+| `GET` | `/api/v1/monitors/{id}/diff` | Compara o estado das observações do monitor ao fim das duas últimas coletas bem-sucedidas (coletas sem mudança não gravam observações); `new`/`removed` listam fingerprints de registros novos, alterados (versão nova em `new`, anterior em `removed`) ou superados; `unchanged` conta os idênticos. `422` com menos de duas coletas bem-sucedidas |
 | `POST` | `/api/v1/social-profiles` | Cria perfil social com monitor opcional |
 | `GET` | `/api/v1/social-profiles` | Lista perfis sociais |
 
@@ -125,7 +125,7 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 |--------|------|-----------|
 | `POST` | `/api/v1/workspace-items` | Cria item de workspace (hypothesis/observation/task) |
 | `GET` | `/api/v1/workspace-items` | Lista itens |
-| `GET` | `/api/v1/audit` | Log de auditoria da investigação ou do escopo do usuário |
+| `GET` | `/api/v1/audit` | Log de auditoria (`skip`/`limit`). Administradores veem todos os eventos, inclusive os sem investigação (login, administração, conectores); demais usuários, só as investigações do seu escopo |
 
 ## Saúde e métricas
 
@@ -145,7 +145,7 @@ cd apps/web && npm run types:generate   # requer API rodando em localhost:8000
 
 ## Convenções
 
-- **Paginação offset:** parâmetros `skip`/`offset` e `limit`. Limite máximo varia por rota (50–200). O campo `total` usa uma única query com window function `count(*) OVER()`.
+- **Paginação offset:** o deslocamento é `skip` nas rotas de núcleo (`/investigations`, `/entities`, `/observations`, `/alerts`, `/timeline`, `/workspace-items`, `/audit`, `/admin/*`) e `offset` nas de coleta e inteligência (`/jobs`, `/monitors`, `/social-profiles`, `/evidence`, `/reports`, `/correlations`, `/ai/runs`, `/threat-indicators`). Valores negativos são ajustados para 0. Parâmetros Limite máximo varia por rota (50–200). O campo `total` usa uma única query com window function `count(*) OVER()`.
 - **Paginação cursor:** parâmetro `cursor` opaco no formato `{collected_at_iso}_{id}`; retorna `next_cursor` e `has_more`. Preferir para listagens de observações sob inserções concorrentes.
 - Erros de validação: `422 Unprocessable Entity`.
 - Sem autenticação: `401 Unauthorized`.

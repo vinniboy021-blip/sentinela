@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.auth import router as auth_router
 from app.db import Base, get_db
-from app.models import AuthSession, User
+from app.models import AuditLog, AuthSession, User
 from app.routes.core import router as core_router
 
 # ---------------------------------------------------------------------------
@@ -248,3 +248,86 @@ def test_health_endpoints(db):
     app = _make_app(db)
     with TestClient(app) as c:
         assert c.get("/api/v1/health/live").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Auditoria, CSRF robusto, rate limit global e paginação defensiva
+# ---------------------------------------------------------------------------
+
+
+def _client_for(db, user):
+    raw, csrf = _session_for(db, user)
+    db.commit()
+    c = TestClient(_make_app(db))
+    c.cookies.set("sentinela_session", raw)
+    c.headers.update({"X-CSRF-Token": csrf})
+    return c
+
+
+def test_audit_log_includes_events_without_investigation_for_admin_only(db, analyst):
+    admin = User(email="admin@example.org", password_hash="x", role="admin", is_active=True)
+    db.add(admin)
+    db.add(AuditLog(action="auth.login_failed", object_type="user", details={}))
+    db.flush()
+    with _client_for(db, admin) as c:
+        body = c.get("/api/v1/audit").json()
+    assert [item["action"] for item in body["items"]] == ["auth.login_failed"]
+    with _client_for(db, analyst) as c:
+        assert c.get("/api/v1/audit").json()["total"] == 0
+
+
+def test_audit_and_workspace_lists_accept_pagination(analyst_client):
+    inv = analyst_client.post("/api/v1/investigations", json={"title": "Paginação"}).json()["id"]
+    for i in range(3):
+        analyst_client.post(
+            "/api/v1/workspace-items",
+            json={"investigation_id": inv, "kind": "task", "label": f"t{i}"},
+        )
+    first = analyst_client.get("/api/v1/workspace-items", params={"investigation_id": inv, "limit": 2}).json()
+    rest = analyst_client.get(
+        "/api/v1/workspace-items", params={"investigation_id": inv, "limit": 2, "skip": 2}
+    ).json()
+    assert first["total"] == 3 and len(first["items"]) == 2 and len(rest["items"]) == 1
+    assert analyst_client.get("/api/v1/audit", params={"skip": 0, "limit": 1}).status_code == 200
+
+
+def test_negative_skip_is_clamped_instead_of_failing(analyst_client):
+    analyst_client.post("/api/v1/investigations", json={"title": "Skip negativo"})
+    response = analyst_client.get("/api/v1/investigations", params={"skip": -5})
+    assert response.status_code == 200 and response.json()["total"] >= 1
+
+
+def test_non_ascii_csrf_header_is_rejected_with_403_not_500(db, analyst):
+    raw, _csrf = _session_for(db, analyst)
+    db.commit()
+    with TestClient(_make_app(db)) as c:
+        c.cookies.set("sentinela_session", raw)
+        r = c.post(
+            "/api/v1/investigations",
+            json={"title": "x"},
+            headers={"X-CSRF-Token": "é".encode("latin-1")},
+        )
+    assert r.status_code == 403
+
+
+def test_global_rate_limit_returns_429_and_fails_open_without_redis(monkeypatch):
+    from fastapi import Depends, HTTPException
+
+    from app import auth
+
+    app = FastAPI()
+
+    @app.get("/ping", dependencies=[Depends(auth.request_rate_limit)])
+    def ping():
+        return {"ok": True}
+
+    monkeypatch.setattr(auth, "_counter", lambda *a, **k: auth.settings.rate_limit_per_minute + 1)
+    with TestClient(app) as c:
+        assert c.get("/ping").status_code == 429
+
+    def redis_down(*a, **k):
+        raise HTTPException(503, "Proteção de autenticação indisponível")
+
+    monkeypatch.setattr(auth, "_counter", redis_down)
+    with TestClient(app) as c:
+        assert c.get("/ping").status_code == 200

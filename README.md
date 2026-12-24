@@ -53,6 +53,7 @@ make purge       # expurga evidências com retenção expirada
 make audit       # linters, tipos, testes e auditoria de dependências
 make down        # para os containers
 make up          # sobe os containers
+make dev         # modo desenvolvimento com hot-reload (docker-compose.dev.yml)
 ```
 
 > `make restore` substitui os dados configurados e pressupõe revisão prévia do backup pelo operador. Backups pausam brevemente os serviços escritores para preservar consistência. **`docker compose down -v` apaga os volumes permanentemente.**

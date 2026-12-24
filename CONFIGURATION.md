@@ -26,7 +26,7 @@ O arquivo `.env.example` documenta o ambiente Compose. Pydantic valida todas as 
 | `SESSION_TTL_SECONDS` | `28800` (8h) | Duração máxima de sessão (300–604800) |
 | `LOGIN_MAX_ATTEMPTS` | `5` | Tentativas de login por IP+email antes do bloqueio |
 | `LOGIN_WINDOW_SECONDS` | `900` (15 min) | Janela de contagem das tentativas de login |
-| `RATE_LIMIT_PER_MINUTE` | `120` | Limite geral de requisições HTTP por IP por minuto |
+| `RATE_LIMIT_PER_MINUTE` | `120` | Limite geral de requisições HTTP por IP por minuto (`429` ao exceder). Se o Redis estiver indisponível o limite geral é suspenso; o bloqueio de login continua fechado |
 
 ### Evidências
 
@@ -50,7 +50,7 @@ O arquivo `.env.example` documenta o ambiente Compose. Pydantic valida todas as 
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `AI_ENABLED` | `false` | Habilita modelo Ollama local; desabilitado por padrão |
-| `OLLAMA_URL` | `http://ollama:11434` | URL do serviço Ollama (rede interna; não validado por SSRF) |
+| `OLLAMA_URL` | `http://ollama:11434` | URL do serviço Ollama (rede interna). Aceita `http(s)` para hosts internos; rejeita credenciais, query e endereços link-local/não especificados (ex.: metadados de nuvem) |
 | `OLLAMA_MODEL` | `llama3.2` | Modelo a usar para hipóteses |
 
 ### Observabilidade
