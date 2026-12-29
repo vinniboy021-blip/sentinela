@@ -119,7 +119,7 @@ class Monitor(Record, Base):
     interval_seconds: Mapped[int | None] = mapped_column(Integer)
     cron: Mapped[str | None] = mapped_column(String(120))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     alert_on_change: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -187,6 +187,8 @@ class Observation(Record, Base):
     __table_args__ = (
         UniqueConstraint("investigation_id", "connector_id", "fingerprint"),
         Index("ix_observations_investigation_time", "investigation_id", "collected_at"),
+        # Lookup of the previous snapshot per external identity during ingestion (migration 0003).
+        Index("ix_observations_ext_lookup", "investigation_id", "connector_id", "external_id"),
     )
     investigation_id: Mapped[str] = mapped_column(
         ForeignKey("investigations.id", ondelete="CASCADE"), index=True

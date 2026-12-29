@@ -331,3 +331,24 @@ def test_global_rate_limit_returns_429_and_fails_open_without_redis(monkeypatch)
     monkeypatch.setattr(auth, "_counter", redis_down)
     with TestClient(app) as c:
         assert c.get("/ping").status_code == 200
+
+
+def test_request_log_records_method_path_status_and_duration(caplog):
+    import logging
+
+    from app.observability import RequestLoggingMiddleware
+
+    app = FastAPI()
+    app.add_middleware(RequestLoggingMiddleware)
+
+    @app.get("/ping")
+    def ping():
+        return {"ok": True}
+
+    with caplog.at_level(logging.INFO, logger="sentinela.http"), TestClient(app) as c:
+        c.get("/ping?token=secret")
+        c.get("/missing")
+    records = [r for r in caplog.records if r.getMessage() == "request_completed"]
+    assert [(r.method, r.path, r.status) for r in records] == [("GET", "/ping", 200), ("GET", "/missing", 404)]
+    assert all(r.duration_ms >= 0 for r in records)
+    assert "secret" not in "".join(r.path for r in records)  # query string is never logged

@@ -1,13 +1,13 @@
 # Matriz de requisitos e implementação
 
-Revisão de estado em 2026-12-24. A coluna de implementação descreve o código presente;
+Revisão de estado em 2026-12-29. A coluna de implementação descreve o código presente;
 a coluna de validação distingue testes locais, CI e dependências externas.
 
 | Fase / requisito | Implementação | Validação |
 |---|---|---|
 | Fundação, MIT, Compose, PostgreSQL, Redis, API e web | Implementado | `docker compose config`, PostgreSQL/Redis iniciados, `make test` |
 | Auth, Argon2id, sessões, RBAC, CSRF | Implementado | Testes unitários e de integração; brute-force bloqueado |
-| Migrações Alembic com DDL explícito | Implementado; `0001_initial` com tabelas e índices explícitos | PostgreSQL real, `alembic check`, upgrade/downgrade reproduzíveis |
+| Migrações Alembic com DDL explícito | Implementado; `0001_initial` com tabelas e índices explícitos | PostgreSQL real; `alembic check` limpo (migração `0005`) e executado no CI; upgrade/downgrade reproduzíveis |
 | Registry, conectores públicos, normalização, proveniência | Implementado | Mocks de contrato; disponibilidade remota exige execução real |
 | Monitores, Beat, workers, retries, recuperação/DLQ | Implementado; `GET /monitors/{id}/diff` compara fingerprints entre as duas últimas coletas | Redis/PostgreSQL reais; cenários de concorrência não benchmarkados |
 | Social tracker (GitHub, GitLab, Bluesky, Mastodon, Meta) | Implementado | Meta exige credenciais oficiais; demais validados com contrato |
@@ -26,7 +26,7 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Observabilidade: health, readiness, Prometheus | `/live`, `/ready` (PostgreSQL+Redis), `/metrics/prometheus` bloqueado no Caddy | Verificado com `curl /ready`; Caddy bloqueia endpoint |
 | Backup e restore com SHA-256 | Scripts `backup.sh`/`restore.sh`, manifest, smoke test CI | Ensaio de desastre com volumes externos pendente |
 | Frontend acessível e com tratamento de erros | Componentes com `loading`, `error`, `role="alert"`, `useCallback`, paginação visível com total e Anterior/Próxima | Playwright; inspeção manual |
-| Testes unitários, integração, E2E e CI | 76 testes: `test_collection` (11), `test_endpoints` (12), `test_connectors_contract` (15+), `test_intelligence` (14), `test_evidence` (5), `test_ai` (5), `test_correlation` (5), `test_core_security` (2); Playwright com testes autenticados via `storageState` | 76/76 passando em 2026-12-24; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
+| Testes unitários, integração, E2E e CI | 77 testes: `test_collection` (11), `test_endpoints` (12), `test_connectors_contract` (15+), `test_intelligence` (14), `test_evidence` (5), `test_ai` (5), `test_correlation` (5), `test_core_security` (2); Playwright com testes autenticados via `storageState` | 77/77 passando em 2026-12-29; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
 | Schemas OpenAPI com `response_model` Pydantic | Todos os endpoints de `core.py`, `collection.py`, `intelligence/` e `kali.py` com schemas declarados; paginação offset e cursor documentadas | `/docs` Swagger UI gerado automaticamente; `npm run types:generate` sincroniza tipos TS |
 | Serialização centralizada em `pagination.py` | `dump()`, `page_window()` e `page_simple()` compartilhados por todos os módulos de rotas; `_NEVER_EXPOSE` único para `password_hash`, `token_hash`, `csrf_token` | 69 testes passando; comportamento consistente verificado |
 | Cache React Query e invalidação após mutações | `investigations/new`, `admin/page` e `[section]/page` invalidam/paginam pelo `total` real da API; antes de 2026-12-14 a lista truncava silenciosamente após 50 itens | Corrigido e testado manualmente em 2026-12-14 |

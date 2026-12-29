@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.4.4 — migrações em sincronia, log de acesso e licença (2026-12-29)
+
+- **Migração `0005`** — `alembic check` (rodado num PostgreSQL real) falhava: `users.email`, `sessions.token_hash` e `connector_configurations.connector_id` tinham constraint única *e* índice equivalente (e o índice de `connector_configurations` nem era único); `ix_observations_ext_lookup` existia só na migração e `ix_monitors_next_run_at` só no modelo. Modelos e migração alinhados; ciclo upgrade → downgrade base → upgrade validado.
+- **CI** — o job de backend passa a rodar `alembic check`; o de frontend roda `npm run lint` e `npm run typecheck` (antes só `npm ci`).
+- **Log de acesso** — `request_completed` não registrava método, rota, status nem duração; agora registra (somente o path, nunca a query string). Coberto por teste.
+- **`LICENSE`** — titular do copyright atualizado para "Sentinela contributors" (MIT).
+- Validado em PostgreSQL real: exclusão de evidência pelo ramo JSONB, paginação com window function, auditoria e CSRF não-ASCII.
+
+---
+
 ## 0.4.3 — correções da revisão completa do código (2026-12-24)
 
 ### Correções

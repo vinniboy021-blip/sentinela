@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from contextvars import ContextVar
 from uuid import uuid4
@@ -24,7 +25,7 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "request_id": request_id_context.get(),
         }
-        for key in ("job_id", "investigation_id", "user_id", "connector_id"):
+        for key in ("job_id", "investigation_id", "user_id", "connector_id", "run_id", "method", "path", "status", "duration_ms"):
             if hasattr(record, key):
                 payload[key] = getattr(record, key)
         return json.dumps(payload, ensure_ascii=False, default=str)
@@ -39,7 +40,7 @@ def configure_logging() -> None:
     root.setLevel(logging.INFO)
 
 
-_REQUEST_ID_RE = __import__("re").compile(r"[^A-Za-z0-9\-_]")
+_REQUEST_ID_RE = re.compile(r"[^A-Za-z0-9\-_]")
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
@@ -51,17 +52,22 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         request_id = sanitized if sanitized else str(uuid4())
         token = request_id_context.set(request_id)
         started = time.perf_counter()
+        status = 500
         try:
             response = await call_next(request)
+            status = response.status_code
             response.headers["X-Request-ID"] = request_id
-            logging.getLogger("sentinela.http").info(
-                "request_completed",
-                extra={"user_id": getattr(request.state, "user_id", None)},
-                exc_info=False,
-            )
             return response
         finally:
-            logging.getLogger("sentinela.http").debug(
-                "request_duration_ms=%.2f", (time.perf_counter() - started) * 1000
+            # Path only (no query string): queries may carry identifiers or tokens.
+            logging.getLogger("sentinela.http").info(
+                "request_completed",
+                extra={
+                    "user_id": getattr(request.state, "user_id", None),
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": status,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
             )
             request_id_context.reset(token)
