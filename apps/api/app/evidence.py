@@ -1,7 +1,6 @@
 """Private evidence storage with opaque keys, bounded uploads and integrity checks."""
 
 import hashlib
-import io
 import os
 from pathlib import Path
 from typing import BinaryIO, Protocol, cast
@@ -9,6 +8,7 @@ from uuid import uuid4
 
 import filetype
 from fastapi import UploadFile
+from starlette.concurrency import run_in_threadpool
 
 # MIME types blocked for evidence uploads (executables, scripts).
 _BLOCKED_MIME_PREFIXES = (
@@ -106,14 +106,10 @@ async def capture_upload(upload: UploadFile, storage: Storage, max_bytes: int) -
     mime_checked = False
     # A spool bounds RAM while streaming the HTTP upload.
     with tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as stream:
-        # Starlette's UploadFile delegates to a threadpool. Reading the backing
-        # spooled file directly also keeps standalone worker/unit-test usage
-        # deterministic while preserving bounded chunks for HTTP uploads.
+        # UploadFile.read delegates disk reads to a threadpool, so a large upload does
+        # not block the event loop for other requests.
         while True:
-            if isinstance(upload.file, io.IOBase):
-                chunk = upload.file.read(64 * 1024)
-            else:
-                chunk = await upload.read(64 * 1024)
+            chunk = await upload.read(64 * 1024)
             if not chunk:
                 break
             size += len(chunk)
@@ -128,7 +124,8 @@ async def capture_upload(upload: UploadFile, storage: Storage, max_bytes: int) -
         if not size:
             raise ValueError("Arquivo vazio")
         stream.seek(0)
-        storage.put(key, cast(BinaryIO, stream))
+        # put() fsyncs; keep that blocking I/O off the event loop too.
+        await run_in_threadpool(storage.put, key, cast(BinaryIO, stream))
     return key, sha.hexdigest(), size
 
 

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from croniter import CroniterBadCronError, CroniterBadDateError, croniter
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.celery_app import celery_app
@@ -20,7 +20,7 @@ from app.collection import (
 )
 from app.config import settings
 from app.db import SessionLocal
-from app.models import CollectionJob, CollectionRun, Connector, Monitor, Timeline, utcnow
+from app.models import AuthSession, CollectionJob, CollectionRun, Connector, Monitor, Timeline, utcnow
 
 
 def validate_schedule(interval_seconds: int | None, cron: str | None) -> None:
@@ -208,6 +208,7 @@ def schedule_due_monitors(db: Session, now: datetime | None = None, limit: int =
 @celery_app.task(name="app.monitoring.sweep", acks_late=True)
 def sweep() -> dict[str, int]:
     with SessionLocal() as db:
+        db.execute(delete(AuthSession).where(AuthSession.expires_at < utcnow()))
         recovered = recover_stale_jobs(db)
         scheduled = schedule_due_monitors(db)
         db.commit()

@@ -3,7 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
+import DataTable from '../../src/components/DataTable';
+import { ACTION_SECTIONS, CreateForm, RowActions } from '../../src/components/SectionActions';
 import { NetworkError, api } from '../../src/lib/api';
+import type { Row } from '../../src/lib/table';
 
 interface SectionConfig {
   endpoint: string;
@@ -17,7 +20,9 @@ const SECTIONS: Record<string, SectionConfig> = {
   alerts: { endpoint: 'alerts', pageParam: 'skip' },
   evidence: { endpoint: 'evidence', pageParam: 'offset', needsInvestigation: true },
   reports: { endpoint: 'reports', pageParam: 'offset', needsInvestigation: true },
-  monitors: { endpoint: 'monitors', pageParam: 'offset' },
+  monitors: { endpoint: 'monitors', pageParam: 'offset', needsInvestigation: true },
+  jobs: { endpoint: 'jobs', pageParam: 'offset', needsInvestigation: true },
+  correlations: { endpoint: 'correlations', pageParam: 'offset', needsInvestigation: true },
   entities: { endpoint: 'entities', pageParam: 'skip', needsInvestigation: true },
   results: { endpoint: 'observations', pageParam: 'skip', needsInvestigation: true },
   sources: { endpoint: 'connectors', pageParam: 'skip' },
@@ -36,6 +41,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
 
   const [chosen, setChosen] = useState('');
   const [skip, setSkip] = useState(0);
+  const [feedback, setFeedback] = useState<{ message: string; isError: boolean } | null>(null);
 
   // A chave 'section' mantém a invalidação por prefixo usada nas telas de criação.
   const picker = useQuery({
@@ -53,6 +59,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
   if (scope !== prevScope) {
     setPrevScope(scope);
     setSkip(0);
+    setFeedback(null);
   }
 
   const { data, isLoading, isError, error } = useQuery({
@@ -67,6 +74,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
     enabled: !needsInvestigation || investigationId !== '',
   });
 
+  const notify = (message: string, isError = false) => setFeedback({ message, isError });
   const items = Array.isArray(data) ? data : ((data as { items?: unknown[] })?.items ?? []);
   const total = Array.isArray(data) ? items.length : ((data as { total?: number })?.total ?? items.length);
   const errorMsg =
@@ -93,7 +101,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
       <aside className="side">
         <Link href="/dashboard">← Dashboard</Link>
       </aside>
-      <main className="main">
+      <main className="main" style={{ minWidth: 0 }}>
         <h1 style={{ textTransform: 'capitalize' }}>{title}</h1>
         <div className="card">
           {needsInvestigation && (
@@ -115,6 +123,15 @@ export default function Section({ params }: { params: Promise<{ section: string 
               </label>
             </p>
           )}
+          {feedback && (
+            <p role={feedback.isError ? 'alert' : 'status'} className={feedback.isError ? 'error' : undefined}
+              style={feedback.isError ? undefined : { color: 'var(--color-success, #4ade80)' }}>
+              {feedback.message}
+            </p>
+          )}
+          {investigationId && (
+            <CreateForm key={section} section={section} endpoint={endpoint} investigationId={investigationId} notify={notify} />
+          )}
           {waitingForInvestigation && picker.isLoading && <p className="muted">Carregando…</p>}
           {waitingForInvestigation && !picker.isLoading && (
             <p>
@@ -131,7 +148,14 @@ export default function Section({ params }: { params: Promise<{ section: string 
           )}
           {!isLoading && items.length > 0 && (
             <>
-              <pre>{JSON.stringify(items, null, 2)}</pre>
+              <DataTable
+                rows={items as Row[]}
+                actions={
+                  ACTION_SECTIONS.has(section)
+                    ? (row) => <RowActions section={section} endpoint={endpoint} row={row} notify={notify} />
+                    : undefined
+                }
+              />
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1rem' }}>
                 <button onClick={() => setSkip((s) => Math.max(0, s - PAGE_SIZE))} disabled={!hasPrev}>
                   ← Anterior

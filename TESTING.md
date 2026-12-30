@@ -39,6 +39,8 @@ Critérios críticos cobertos (incluindo `test_endpoints.py`, `test_collection.p
 
 ## Frontend
 
+**Vitest** (`npm test`) cobre os helpers puros de `src/lib` (inferência de colunas, formatação, cliente de API com CSRF, mensagens de erro). Roda no CI junto com lint, typecheck e build.
+
 **ESLint** e **TypeScript strict** para qualidade estática. **Next.js build** para validação
 de compilação. **Playwright** para E2E.
 

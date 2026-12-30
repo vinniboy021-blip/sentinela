@@ -332,6 +332,7 @@ class MastodonConnector(Connector):
 
     def validate_config(self, config: dict[str, Any]) -> None:
         super().validate_config(config)
+        maximum(config, cap=40, default=20)  # collect() enforces this cap; fail at validation time
         if config.get("authorized") is not True or not config.get("instance_url"):
             raise ConnectorError(
                 "Configure e autorize explicitamente a instância Mastodon", category="configuration"

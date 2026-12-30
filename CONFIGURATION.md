@@ -78,6 +78,7 @@ Configure somente para um endpoint protegido por rede privada ou autenticação 
 | `SMTP_PASSWORD` | `` | Senha SMTP |
 | `SMTP_FROM` | `sentinela@localhost` | Endereço de remetente |
 | `ALERT_WEBHOOK_URL` | `` | URL HTTPS do webhook (validada e com DNS pin) |
+| `ALERT_RECIPIENT_DOMAINS` | `` | Domínios (separados por vírgula) para onde `POST /alerts/{id}/deliver` pode enviar e-mail, além do endereço do próprio usuário. Impede enviar dados da investigação a destinatários arbitrários |
 | `ALERT_WEBHOOK_SECRET` | `` | Segredo para assinatura HMAC-SHA256 (`X-OSINT-Signature`) |
 
 ### TLS (produção com Caddy)

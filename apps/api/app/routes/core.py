@@ -4,6 +4,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -16,6 +17,7 @@ from app.auth import (
     require_analyst,
     user_dict,
 )
+from app.config import settings
 from app.db import get_db
 from app.models import (
     Alert,
@@ -134,11 +136,6 @@ def ready(db: Session = Depends(get_db)):
         return {"status": "ready", "database": "ok"}
     except Exception as exc:
         raise HTTPException(503, "Banco indisponível") from exc
-
-
-@router.get("/metrics")
-def metrics():
-    return {"status": "ok"}
 
 
 @router.get("/dashboard", response_model=DashboardOut)
@@ -323,6 +320,12 @@ def create_entity(body: EntityIn, user: User = Depends(require_analyst), db: Ses
     values["label"] = values.get("label") or values["canonical_value"]
     e = Entity(**values)
     db.add(e)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Entidade já cadastrada nesta investigação") from None
+    audit(db, user, "entity.create", "entity", e.id, body.investigation_id)
     db.commit()
     return dump(e)
 
@@ -445,6 +448,7 @@ def mark_alert(id: str, user: User = Depends(current_user), db: Session = Depend
         raise HTTPException(404, "Alerta não encontrado")
     investigation_access(db, user, a.investigation_id, True)
     a.is_read = True
+    audit(db, user, "alert.read", "alert", a.id, a.investigation_id)
     db.commit()
     return dump(a)
 
@@ -460,8 +464,19 @@ def deliver_alert(
     if not alert:
         raise HTTPException(404, "Alerta não encontrado")
     investigation_access(db, user, alert.investigation_id, write=True)
+    address = str(recipient).lower() if recipient else ""
+    if address and address != user.email.lower() and address.rpartition("@")[2] not in settings.alert_recipient_domains:
+        # Without this an analyst could e-mail investigation data to any outside address.
+        raise HTTPException(
+            403, "Destinatário não permitido: use o seu e-mail ou um domínio de ALERT_RECIPIENT_DOMAINS"
+        )
+    audit(
+        db, user, "alert.deliver", "alert", alert.id, alert.investigation_id,
+        details={"recipient_domain": address.rpartition("@")[2] or None},
+    )
+    db.commit()
     try:
-        result = deliver(alert, str(recipient) if recipient else "")
+        result = deliver(alert, address)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
@@ -474,6 +489,8 @@ def workspace(body: WorkspaceIn, user: User = Depends(current_user), db: Session
     investigation_access(db, user, body.investigation_id, True)
     x = WorkspaceItem(**body.model_dump())
     db.add(x)
+    db.flush()
+    audit(db, user, "workspace_item.create", "workspace_item", x.id, body.investigation_id, details={"kind": body.kind})
     db.commit()
     return dump(x)
 
@@ -524,11 +541,13 @@ def users(
 
 
 @router.post("/admin/users", status_code=201)
-def create_user(body: UserIn, _: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_user(body: UserIn, actor: User = Depends(require_admin), db: Session = Depends(get_db)):
     if db.scalar(select(User).where(User.email == body.email.lower())):
         raise HTTPException(409, "E-mail já cadastrado")
     u = User(email=body.email.lower(), password_hash=hash_password(body.password), role=body.role)
     db.add(u)
+    db.flush()
+    audit(db, actor, "admin.user_created", "user", u.id, details={"role": body.role})
     db.commit()
     return {"id": u.id, "email": u.email, "role": u.role, "is_active": u.is_active}
 

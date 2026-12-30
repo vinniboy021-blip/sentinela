@@ -14,7 +14,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -30,6 +30,7 @@ _dummy_hash = password_hasher.hash(secrets.token_urlsafe(32))
 # Em produção o Redis é obrigatório; a ausência levanta HTTPException 503.
 _local_attempts: dict[str, tuple[int, float]] = {}
 _local_lock = threading.Lock()
+SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
 _redis_client = redis.Redis.from_url(settings.redis_url, socket_timeout=1, socket_connect_timeout=1)
 
 
@@ -136,6 +137,10 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
         origin = request.headers.get("origin")
         if origin and origin not in settings.allowed_origins:
             raise HTTPException(403, "Origem não autorizada")
+    if utc(session.last_used_at) < utcnow() - SESSION_TOUCH_INTERVAL:
+        # Throttled so reads do not turn into a write per request.
+        db.execute(update(AuthSession).where(AuthSession.id == session.id).values(last_used_at=utcnow()))
+        db.commit()
     request.state.auth_session = session
     request.state.user_id = user.id
     return user

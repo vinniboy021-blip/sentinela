@@ -107,7 +107,7 @@ Somente o proprietário ou `admin` podem gerenciar colaboradores.
 |--------|------|-----------|
 | `GET` | `/api/v1/alerts` | Lista alertas (com filtro por investigação) |
 | `PATCH` | `/api/v1/alerts/{id}` | Marca alerta como lido |
-| `POST` | `/api/v1/alerts/{id}/deliver` | Envia alerta por e-mail (parâmetro `recipient` — endereço válido obrigatório) |
+| `POST` | `/api/v1/alerts/{id}/deliver` | Envia alerta por e-mail (`recipient`): aceito o e-mail do próprio usuário ou domínios de `ALERT_RECIPIENT_DOMAINS`; outros destinos retornam `403` |
 
 ## Relatórios e IA
 

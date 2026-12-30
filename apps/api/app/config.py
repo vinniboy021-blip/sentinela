@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         default=False, validation_alias=AliasChoices("COOKIE_SECURE", "SECURE_COOKIES")
     )
     cors_origins: str = "http://localhost:3000"
-    trusted_hosts: str = "localhost,127.0.0.1,api,testserver"
+    trusted_hosts: str = "localhost,127.0.0.1,api"
     login_max_attempts: int = Field(default=5, ge=1)
     login_window_seconds: int = Field(default=900, ge=30)
     rate_limit_per_minute: int = Field(default=120, ge=10)
@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     alert_webhook_url: str = ""
     alert_webhook_secret: str = ""
     open_registration: bool = False
+    alert_recipient_domains_raw: str = Field(default="", validation_alias="ALERT_RECIPIENT_DOMAINS")
 
     @field_validator("smtp_from")
     @classmethod
@@ -90,6 +91,11 @@ class Settings(BaseSettings):
     @property
     def allowed_origins(self) -> list[str]:
         return [value.strip() for value in self.cors_origins.split(",") if value.strip()]
+
+    @property
+    def alert_recipient_domains(self) -> set[str]:
+        """Extra e-mail domains alerts may be delivered to (besides the requesting user's own address)."""
+        return {d.strip().lower() for d in self.alert_recipient_domains_raw.split(",") if d.strip()}
 
     @property
     def allowed_hosts(self) -> list[str]:

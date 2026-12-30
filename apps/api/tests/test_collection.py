@@ -305,3 +305,44 @@ def test_monitor_diff_compares_state_after_the_two_latest_successful_runs(
     unchanged = client.get(url).json()
     assert unchanged["new"] == [] and unchanged["removed"] == []
     assert unchanged["unchanged"] == 1
+
+
+def test_source_rate_limit_defers_without_consuming_attempts_or_flagging_the_connector(
+    db: Any, investigation: Any, source: Any
+) -> None:
+    source.error = ConnectorError("Limite da fonte", category="rate_limit", retryable=True)
+    record = job(db, investigation)
+    assert collection.run_collection.run(record.id) == {"status": "deferred"}
+    db.expire_all()
+    deferred = db.get(CollectionJob, record.id)
+    assert (deferred.status, deferred.attempts) == ("pending", 0)
+    assert deferred.scheduled_at.replace(tzinfo=UTC) > datetime.now(UTC)
+    assert db.scalar(select(CollectionRun)).status == "deferred"
+    assert db.get(Connector, "test").health != "error"
+
+
+def test_persistent_source_rate_limit_eventually_fails_normally(
+    db: Any, investigation: Any, source: Any
+) -> None:
+    source.error = ConnectorError("Limite da fonte", category="rate_limit", retryable=True)
+    record = job(db, investigation)
+    record.created_at = datetime.now(UTC) - timedelta(hours=2)
+    db.commit()
+    assert collection.run_collection.run(record.id)["status"] == "pending"  # normal retry path
+    db.expire_all()
+    assert db.get(CollectionJob, record.id).attempts == 1
+
+
+def test_ingestion_detects_changes_per_identity_and_deduplicates_within_a_batch(
+    db: Any, investigation: Any, source: Any
+) -> None:
+    source.items = [
+        observation({"v": 1}, "a"),
+        observation({"v": 1}, "b"),
+        observation({"v": 2}, "a"),  # same identity twice in one batch: second differs from first
+    ]
+    first = job(db, investigation)
+    assert collection.run_collection.run(first.id)["new_observations"] == 3
+    source.items = [observation({"v": 2}, "a"), observation({"v": 1}, "b"), observation({"v": 5}, "c")]
+    second = job(db, investigation)
+    assert collection.run_collection.run(second.id)["new_observations"] == 1  # only "c" is new

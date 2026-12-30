@@ -1,6 +1,6 @@
 # Matriz de requisitos e implementação
 
-Revisão de estado em 2026-12-29. A coluna de implementação descreve o código presente;
+Revisão de estado em 2026-12-30. A coluna de implementação descreve o código presente;
 a coluna de validação distingue testes locais, CI e dependências externas.
 
 | Fase / requisito | Implementação | Validação |
@@ -13,7 +13,7 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Social tracker (GitHub, GitLab, Bluesky, Mastodon, Meta) | Implementado | Meta exige credenciais oficiais; demais validados com contrato |
 | Entidades, correlação explicável e revisão humana | Implementado | Testes específicos; score é sugestão, não confirmação |
 | Grafo real com filtros, path e exportação JSON | Implementado; nós SVG acessíveis com `<title>` e `aria-label` | Relações persistidas; E2E visual adicional recomendado |
-| Colaboração por investigação (membros e RBAC do proprietário) | Backend implementado; UI parcial | 50 testes; telas de colaboração podem ser ampliadas |
+| Colaboração por investigação (membros e RBAC do proprietário) | Backend implementado; UI parcial (revisão de correlações, evidências, relatórios, monitores e coletas já têm interface) | 50 testes; telas de colaboração podem ser ampliadas |
 | Evidências privadas, versões, SHA-256, O_EXCL, O_NOFOLLOW | Implementado | Testes de integridade, isolamento e download seguro |
 | Relatórios JSON/CSV/Markdown com escape de fórmulas | Implementado | Testes de autorização; PDF é evolução futura |
 | IA opcional local com citações (Ollama) | Implementado; desabilitado por padrão | Validar apenas com modelo local configurado |
@@ -26,7 +26,7 @@ a coluna de validação distingue testes locais, CI e dependências externas.
 | Observabilidade: health, readiness, Prometheus | `/live`, `/ready` (PostgreSQL+Redis), `/metrics/prometheus` bloqueado no Caddy | Verificado com `curl /ready`; Caddy bloqueia endpoint |
 | Backup e restore com SHA-256 | Scripts `backup.sh`/`restore.sh`, manifest, smoke test CI | Ensaio de desastre com volumes externos pendente |
 | Frontend acessível e com tratamento de erros | Componentes com `loading`, `error`, `role="alert"`, `useCallback`, paginação visível com total e Anterior/Próxima | Playwright; inspeção manual |
-| Testes unitários, integração, E2E e CI | 77 testes: `test_collection` (11), `test_endpoints` (12), `test_connectors_contract` (15+), `test_intelligence` (14), `test_evidence` (5), `test_ai` (5), `test_correlation` (5), `test_core_security` (2); Playwright com testes autenticados via `storageState` | 77/77 passando em 2026-12-29; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
+| Testes unitários, integração, E2E e CI | 85 testes (+ 11 unitários de frontend com Vitest): `test_collection` (11), `test_endpoints` (12), `test_connectors_contract` (15+), `test_intelligence` (14), `test_evidence` (5), `test_ai` (5), `test_correlation` (5), `test_core_security` (2); Playwright com testes autenticados via `storageState` | 85/85 passando em 2026-12-30; E2E autenticado requer `E2E_EMAIL`/`E2E_PASSWORD` semeados |
 | Schemas OpenAPI com `response_model` Pydantic | Todos os endpoints de `core.py`, `collection.py`, `intelligence/` e `kali.py` com schemas declarados; paginação offset e cursor documentadas | `/docs` Swagger UI gerado automaticamente; `npm run types:generate` sincroniza tipos TS |
 | Serialização centralizada em `pagination.py` | `dump()`, `page_window()` e `page_simple()` compartilhados por todos os módulos de rotas; `_NEVER_EXPOSE` único para `password_hash`, `token_hash`, `csrf_token` | 69 testes passando; comportamento consistente verificado |
 | Cache React Query e invalidação após mutações | `investigations/new`, `admin/page` e `[section]/page` invalidam/paginam pelo `total` real da API; antes de 2026-12-14 a lista truncava silenciosamente após 50 itens | Corrigido e testado manualmente em 2026-12-14 |

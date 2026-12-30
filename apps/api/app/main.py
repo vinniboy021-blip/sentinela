@@ -32,17 +32,36 @@ def _is_trusted_proxy(host: str) -> bool:
         return False
 
 
+def _client_from_forwarded(header: str) -> str:
+    """Pick the client address from X-Forwarded-For without trusting what the client wrote.
+
+    Each trusted proxy appends the address it received the request from, so the entries
+    on the right are the ones our own infrastructure added. Walk right-to-left skipping
+    internal hops (Caddy, Next) and take the first public address; anything further left
+    may have been forged by the client. If every hop is internal, use the leftmost one.
+    """
+    addresses = []
+    for entry in header.split(","):
+        try:
+            addresses.append(str(ipaddress.ip_address(entry.strip())))
+        except ValueError:
+            continue
+    for address in reversed(addresses):
+        if not _is_trusted_proxy(address):
+            return address
+    return addresses[0] if addresses else ""
+
+
 class _RealIPMiddleware(BaseHTTPMiddleware):
-    """Populate request.client with the real IP from X-Forwarded-For only when
-    the direct TCP peer is a trusted reverse proxy (loopback or RFC-1918/ULA).
-    Accepts the leftmost address in the header; the full chain is not trusted.
-    Without this guard an attacker could spoof any IP to bypass rate limiting."""
+    """Populate request.client from X-Forwarded-For only when the direct TCP peer is a
+    trusted reverse proxy (loopback or RFC-1918/ULA); see _client_from_forwarded for how
+    the address is chosen. Without this guard an attacker could spoof any IP to bypass
+    rate limiting."""
 
     async def dispatch(self, request: Request, call_next):  # type: ignore[override]
         peer = request.client.host if request.client else ""
         if peer and _is_trusted_proxy(peer):
-            forwarded_for = request.headers.get("X-Forwarded-For", "")
-            real_ip = forwarded_for.split(",")[0].strip()
+            real_ip = _client_from_forwarded(request.headers.get("X-Forwarded-For", ""))
             if real_ip:
                 request.scope["client"] = (real_ip, 0)
         return await call_next(request)

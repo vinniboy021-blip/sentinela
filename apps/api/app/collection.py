@@ -40,6 +40,10 @@ from app.models import (
 
 logger = logging.getLogger(__name__)
 ACTIVE_STATUSES = ("pending", "queued", "running")
+# A job that keeps hitting a source's rate limit is retried without burning attempts for
+# this long; after that it fails normally instead of bouncing forever.
+RATE_LIMIT_GRACE = timedelta(hours=1)
+RATE_LIMIT_DELAY_SECONDS = 60
 
 
 def as_utc(value: datetime) -> datetime:
@@ -297,20 +301,25 @@ def ingest_observations(db: Session, job: CollectionJob, items: list[Any]) -> in
     count = 0
     if len(items) > settings.collection_max_records:
         raise ValueError("Conector excedeu o limite de resultados por coleta")
-    for item in items:
-        if len(json.dumps(item.data, default=str)) > 256 * 1024:
-            raise ValueError("Observação excedeu o limite de 256 KiB")
-        identity = item.external_id or item.source_url
-        previous = db.scalar(
+    # One query for the latest stored snapshot of every identity in the batch.
+    latest: dict[str, Observation] = {}
+    identities = {item.external_id or item.source_url for item in items}
+    if identities:
+        for stored in db.scalars(
             select(Observation)
             .where(
                 Observation.investigation_id == job.investigation_id,
                 Observation.connector_id == job.connector_id,
-                Observation.external_id == identity,
+                Observation.external_id.in_(identities),
             )
             .order_by(Observation.collected_at.desc(), Observation.created_at.desc())
-            .limit(1)
-        )
+        ):
+            latest.setdefault(stored.external_id, stored)
+    for item in items:
+        if len(json.dumps(item.data, default=str)) > 256 * 1024:
+            raise ValueError("Observação excedeu o limite de 256 KiB")
+        identity = item.external_id or item.source_url
+        previous = latest.get(identity)
         if previous and _canonical_data(previous.data) == _canonical_data(item.data):
             continue
         # The predecessor is part of the immutable snapshot identity so a real
@@ -341,6 +350,7 @@ def ingest_observations(db: Session, job: CollectionJob, items: list[Any]) -> in
         except IntegrityError:
             # Two different jobs can encounter the same immutable snapshot.
             continue
+        latest[identity] = observation
         count += 1
         if monitor and monitor.alert_on_change:
             changed_keys = sorted(
@@ -430,6 +440,28 @@ def _fail_run(job_id: str, run_id: str, *, retryable: bool, message: str) -> dic
         return {"status": job.status}
 
 
+def _defer_run(job_id: str, run_id: str, delay: float) -> dict[str, Any]:
+    """Re-queue without consuming an attempt: the source asked us to wait, nothing failed."""
+    with SessionLocal() as db:
+        job = db.scalar(select(CollectionJob).where(CollectionJob.id == job_id).with_for_update())
+        if job and _owns_run(db, job, run_id):
+            job.status = "pending"
+            job.attempts -= 1
+            job.scheduled_at = utcnow() + timedelta(seconds=delay)
+            job.task_id = None
+            deferred_run = db.get(CollectionRun, run_id)
+            assert deferred_run is not None
+            deferred_run.status, deferred_run.finished_at = "deferred", utcnow()
+            db.commit()
+    return {"status": "deferred"}
+
+
+def _within_rate_limit_grace(job_id: str) -> bool:
+    with SessionLocal() as db:
+        job = db.get(CollectionJob, job_id)
+        return job is not None and as_utc(job.created_at) > utcnow() - RATE_LIMIT_GRACE
+
+
 @celery_app.task(name="app.collection.run_collection", bind=True, acks_late=True)
 def run_collection(self: Any, job_id: str) -> dict[str, Any]:
     with SessionLocal() as db:
@@ -459,18 +491,7 @@ def run_collection(self: Any, job_id: str) -> dict[str, Any]:
     try:
         delay = _rate_limit(connector_id)
         if delay:
-            with SessionLocal() as db:
-                job = db.scalar(select(CollectionJob).where(CollectionJob.id == job_id).with_for_update())
-                if job and _owns_run(db, job, run_id):
-                    job.status = "pending"
-                    job.attempts -= 1
-                    job.scheduled_at = utcnow() + timedelta(seconds=delay)
-                    job.task_id = None
-                    deferred_run = db.get(CollectionRun, run_id)
-                    assert deferred_run is not None
-                    deferred_run.status, deferred_run.finished_at = "deferred", utcnow()
-                    db.commit()
-            return {"status": "deferred"}
+            return _defer_run(job_id, run_id, delay)
         connector = registry[connector_id]
         connector.validate_query(query)
         connector.validate_config(config)
@@ -531,5 +552,8 @@ def run_collection(self: Any, job_id: str) -> dict[str, Any]:
             if category is not None and error.args and isinstance(error.args[0], str)
             else "Falha durante a coleta; consulte o ID da execução"
         )
+        if category == "rate_limit" and _within_rate_limit_grace(job_id):
+            logger.info("collection_rate_limited", extra={"job_id": job_id, "run_id": run_id})
+            return _defer_run(job_id, run_id, RATE_LIMIT_DELAY_SECONDS)
         logger.warning("collection_failed", extra={"job_id": job_id, "run_id": run_id})
         return _fail_run(job_id, run_id, retryable=retryable, message=safe_message)

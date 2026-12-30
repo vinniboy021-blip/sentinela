@@ -138,14 +138,14 @@ export default function Home() {
           Pronto para começar?
         </h2>
         <p style={{ color: '#94a3b8', marginBottom: '2rem' }}>
-          Crie sua conta gratuitamente. Sem cartão de crédito.
+          Crie sua conta (quando o cadastro público estiver habilitado) ou peça acesso a um administrador.
         </p>
         <Link href="/register" style={{
           background: '#2563eb', color: '#fff',
           padding: '0.75rem 2.5rem', borderRadius: '8px',
           fontWeight: 600, fontSize: '1rem',
         }}>
-          Criar conta grátis
+          Criar conta
         </Link>
       </section>
 

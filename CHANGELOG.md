@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## 0.4.5 — interface operacional e robustez do backend (2026-12-30)
+
+### Backend
+
+- **Limite de taxa da fonte** — uma coleta que bate no limite de uma fonte (ex.: GitHub sem token, 1 consulta/min) agora é adiada 60 s **sem consumir tentativa** nem marcar o conector com erro; só falha normalmente se persistir por mais de 1 h. Antes, duas coletas seguidas na mesma fonte podiam acabar em dead-letter sem falha real.
+- **Upload de evidência** — leitura e `fsync` saem do loop de eventos (threadpool) e o lock `FOR UPDATE` da versão só é pego depois que o arquivo chegou, não durante o upload.
+- **IP real** — `_RealIPMiddleware` escolhe o primeiro endereço não-privado lendo `X-Forwarded-For` da direita para a esquerda, em vez de confiar na primeira entrada (forjável). Verificado que o Next repassa o header do Caddy sem alterá-lo.
+- **Auditoria** — criação de usuário, entidade e item de workspace, leitura e entrega de alerta passam a gerar registro; entidade duplicada retorna `409` em vez de `500`.
+- **Entrega de alertas** — `POST /alerts/{id}/deliver` só envia para o e-mail do próprio usuário ou domínios de `ALERT_RECIPIENT_DOMAINS` (`403` nos demais).
+- **Ingestão** — o snapshot anterior de cada identidade vem de uma única consulta (era uma por item).
+- **Sessões** — `last_used_at` é atualizado (no máximo a cada 5 min) e sessões expiradas são removidas periodicamente pelo `sweep`.
+- Mastodon valida o teto de `limit` (40) na configuração, não só na coleta; `TRUSTED_HOSTS` não inclui mais `testserver`; removido o endpoint estático `/metrics`.
+
+### Frontend
+
+- Listas em **tabela** (colunas inferidas, datas em pt-BR, sem colunas de UUID) em vez de JSON cru.
+- **Ações na interface**: enviar/baixar/verificar evidência, gerar/baixar relatório, criar entidade, criar/pausar/retomar/executar monitor, iniciar/cancelar/reenviar coleta, sugerir e revisar correlações (justificativa inline), marcar alerta como lido. Novas seções `Coletas` e `Correlações` no menu.
+- Testes unitários com Vitest (`npm test`, também no CI); página inicial sem promessa de cadastro gratuito.
+
+### Testes
+
+- 85 testes de backend (eram 77) e 11 de frontend; fluxos verificados no navegador contra a API real.
+
+---
+
 ## 0.4.4 — migrações em sincronia, log de acesso e licença (2026-12-29)
 
 - **Migração `0005`** — `alembic check` (rodado num PostgreSQL real) falhava: `users.email`, `sessions.token_hash` e `connector_configurations.connector_id` tinham constraint única *e* índice equivalente (e o índice de `connector_configurations` nem era único); `ix_observations_ext_lookup` existia só na migração e `ix_monitors_next_run_at` só no modelo. Modelos e migração alinhados; ciclo upgrade → downgrade base → upgrade validado.

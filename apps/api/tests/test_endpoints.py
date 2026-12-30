@@ -9,7 +9,7 @@ import hashlib
 import secrets
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
@@ -352,3 +352,120 @@ def test_request_log_records_method_path_status_and_duration(caplog):
     assert [(r.method, r.path, r.status) for r in records] == [("GET", "/ping", 200), ("GET", "/missing", 404)]
     assert all(r.duration_ms >= 0 for r in records)
     assert "secret" not in "".join(r.path for r in records)  # query string is never logged
+
+
+def test_real_ip_ignores_forged_forwarded_for_entries():
+    from app.main import _RealIPMiddleware
+
+    app = FastAPI()
+    app.add_middleware(_RealIPMiddleware)
+
+    @app.get("/ip")
+    def ip(request: Request):
+        return {"ip": request.client.host}
+
+    def seen(peer: str, forwarded: str) -> str:
+        with TestClient(app, client=(peer, 5000)) as c:
+            return c.get("/ip", headers={"X-Forwarded-For": forwarded}).json()["ip"]
+
+    assert seen("10.0.0.5", "93.184.216.34") == "93.184.216.34"
+    # client forged the leftmost entry; the proxies appended the real address and their own hop
+    assert seen("10.0.0.5", "6.6.6.6, 93.184.216.34, 10.0.0.2") == "93.184.216.34"
+    assert seen("10.0.0.5", "10.1.1.1, 10.0.0.2") == "10.1.1.1"  # all hops internal
+    assert seen("10.0.0.5", "not-an-ip, 93.184.216.34") == "93.184.216.34"
+    assert seen("8.8.4.4", "6.6.6.6") == "8.8.4.4"  # untrusted peer: header ignored
+
+
+# ---------------------------------------------------------------------------
+# Auditoria ampliada, destinatários de alerta e ciclo de vida das sessões
+# ---------------------------------------------------------------------------
+
+
+def _actions(db):
+    from sqlalchemy import select
+
+    db.expire_all()
+    return set(db.scalars(select(AuditLog.action)))
+
+
+def test_user_entity_workspace_and_alert_changes_are_audited(db, analyst):
+    from app.models import Alert
+
+    admin = User(email="admin2@example.org", password_hash="x", role="admin", is_active=True)
+    db.add(admin)
+    db.flush()
+    with _client_for(db, admin) as c:
+        created = c.post(
+            "/api/v1/admin/users", json={"email": "novo@example.org", "password": "senha-longa-1234", "role": "viewer"}
+        )
+        assert created.status_code == 201
+    with _client_for(db, analyst) as c:
+        inv = c.post("/api/v1/investigations", json={"title": "Auditada"}).json()["id"]
+        entity = {"investigation_id": inv, "type": "domain", "canonical_value": "example.org"}
+        assert c.post("/api/v1/entities", json=entity).status_code == 201
+        assert c.post("/api/v1/entities", json=entity).status_code == 409  # duplicate, not a 500
+        c.post("/api/v1/workspace-items", json={"investigation_id": inv, "kind": "task", "label": "t"})
+        alert = Alert(investigation_id=inv, event_type="x", title="t", details={}, dedupe_key="audit-test")
+        db.add(alert)
+        db.commit()
+        assert c.patch(f"/api/v1/alerts/{alert.id}").status_code == 200
+    assert {"admin.user_created", "entity.create", "workspace_item.create", "alert.read"} <= _actions(db)
+
+
+def test_alert_delivery_is_limited_to_own_address_or_allowed_domains(db, analyst, monkeypatch):
+    from app.config import settings
+    from app.models import Alert, Investigation
+
+    inv = Investigation(title="Alertas", owner_id=analyst.id)
+    db.add(inv)
+    db.flush()
+    alert = Alert(investigation_id=inv.id, event_type="x", title="t", details={}, dedupe_key="deliver-test")
+    db.add(alert)
+    db.commit()
+    url = f"/api/v1/alerts/{alert.id}/deliver"
+    with _client_for(db, analyst) as c:
+        assert c.post(url, params={"recipient": "alguem@externo.org"}).status_code == 403
+        assert c.post(url, params={"recipient": analyst.email}).status_code == 200
+        monkeypatch.setattr(settings, "alert_recipient_domains_raw", "parceiro.org")
+        assert c.post(url, params={"recipient": "time@parceiro.org"}).status_code == 200
+    assert "alert.deliver" in _actions(db)
+
+
+def test_session_last_used_is_touched_when_stale_and_expired_sessions_are_swept(db, analyst, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    from app import monitoring
+
+    raw, csrf = _session_for(db, analyst)
+    stale = db.scalar(select(AuthSession))
+    stale.last_used_at = datetime.now(UTC) - timedelta(hours=1)
+    expired = AuthSession(
+        user_id=analyst.id, token_hash="e" * 64, csrf_token="c", expires_at=datetime.now(UTC) - timedelta(minutes=1)
+    )
+    db.add(expired)
+    db.commit()
+    stale_id, expired_id = stale.id, expired.id
+    with TestClient(_make_app(db)) as c:
+        c.cookies.set("sentinela_session", raw)
+        assert c.get("/api/v1/investigations").status_code == 200
+    db.expire_all()
+    assert db.get(AuthSession, stale_id).last_used_at.replace(tzinfo=UTC) > datetime.now(UTC) - timedelta(minutes=1)
+
+    monkeypatch.setattr(monitoring, "SessionLocal", sessionmaker(db.get_bind(), expire_on_commit=False))
+    monitoring.sweep()
+    db.expire_all()
+    assert db.get(AuthSession, expired_id) is None and db.get(AuthSession, stale_id) is not None
+
+
+def test_mastodon_limit_above_its_cap_is_rejected_at_validation_time():
+    import pytest
+
+    from app.connectors.security import ConnectorError
+    from app.connectors.social import MastodonConnector
+
+    base = {"authorized": True, "instance_url": "https://mastodon.example"}
+    connector = MastodonConnector()
+    with pytest.raises(ConnectorError):
+        connector.validate_config({**base, "limit": 41})

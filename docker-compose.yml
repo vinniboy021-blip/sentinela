@@ -5,7 +5,7 @@ x-api-environment: &api-environment
   ENVIRONMENT: ${ENVIRONMENT:-development}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
-  TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,api,web,testserver}
+  TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,api,web}
   CONNECTOR_SECRET_KEY: ${CONNECTOR_SECRET_KEY:-}
   EVIDENCE_PATH: /data/evidence
   SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-28800}
@@ -28,6 +28,7 @@ x-api-environment: &api-environment
   SMTP_FROM: ${SMTP_FROM:-sentinela@localhost}
   ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
   ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
+  ALERT_RECIPIENT_DOMAINS: ${ALERT_RECIPIENT_DOMAINS:-}
 x-api: &api
   build:
     context: .

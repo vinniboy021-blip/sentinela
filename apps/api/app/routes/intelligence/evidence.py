@@ -158,12 +158,19 @@ def evidence_versions(evidence_id: str, db: DB, user: Actor):
 @router.post("/evidence/{evidence_id}/versions", status_code=201, response_model=EvidenceVersionOut)
 async def evidence_version_upload(evidence_id: str, db: DB, user: Actor, file: Annotated[UploadFile, File()]):
     evidence = scoped_record(db, user, Evidence, evidence_id, write=True)
-    db.refresh(evidence, with_for_update=True)
     storage = LocalStorage(settings.evidence_path)
+    # The upload can be slow: receive it before taking the row lock so concurrent
+    # requests (and the DB connection) are not held hostage by a client's bandwidth.
     try:
         key, sha, size = await capture_upload(file, storage, settings.evidence_max_bytes)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    try:
+        db.refresh(evidence, with_for_update=True)
+    except Exception:
+        db.rollback()
+        storage.delete(key)
+        raise
     version = (
         db.scalar(select(func.max(EvidenceVersion.version)).where(EvidenceVersion.evidence_id == evidence_id))
         or 0
