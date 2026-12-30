@@ -10,14 +10,15 @@ export default function DataTable({
   rows: Row[];
   actions?: (row: Row) => ReactNode;
 }) {
-  const columns = inferColumns(rows);
+  // Com coluna de ações, menos colunas de dados para a tabela caber sem rolagem horizontal.
+  const columns = inferColumns(rows, actions ? 4 : 7);
   return (
     <div style={{ overflowX: 'auto' }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9em' }}>
         <thead>
           <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', textAlign: 'left' }}>
             {columns.map((key) => (
-              <th key={key} style={{ ...cell, textTransform: 'capitalize' }}>{columnLabel(key)}</th>
+              <th key={key} style={cell}>{columnLabel(key)}</th>
             ))}
             {actions && <th style={cell}>Ações</th>}
           </tr>
@@ -27,7 +28,7 @@ export default function DataTable({
             <tr key={String(row.id ?? index)} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
               {columns.map((key) => (
                 <td key={key} style={cell} title={typeof row[key] === 'string' ? String(row[key]) : undefined}>
-                  {formatCell(row[key])}
+                  {formatCell(row[key], key === 'sha256' ? 14 : 48)}
                 </td>
               ))}
               {actions && <td style={{ ...cell, whiteSpace: 'nowrap' }}>{actions(row)}</td>}

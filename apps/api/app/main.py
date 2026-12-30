@@ -72,7 +72,7 @@ _RATE_LIMIT = [Depends(request_rate_limit)]
 _is_production = settings.environment == "production"
 app = FastAPI(
     title="Sentinela API",
-    version="0.1.0",
+    version="0.4.6",
     description="Coleta de fontes públicas autorizadas com proveniência auditável",
     docs_url=None if _is_production else "/docs",
     redoc_url=None if _is_production else "/redoc",

@@ -20,3 +20,5 @@ Este diretório contém os registros de implementação e validação. A documen
 - [IMPLEMENTATION_MATRIX](IMPLEMENTATION_MATRIX.md): estado por requisito.
 
 O estado verificável dos checks está em [VALIDATION.md](VALIDATION.md). Nenhum check remoto é marcado como aprovado sem execução real.
+
+`docs/images/` contém as capturas de tela usadas no README (geradas com dados de exemplo).

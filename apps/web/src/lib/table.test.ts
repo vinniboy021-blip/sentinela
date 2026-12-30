@@ -18,6 +18,10 @@ describe('inferColumns', () => {
     expect(columns).toEqual(['connector_id', 'rule']);
   });
 
+  it('drops columns that are empty in every row', () => {
+    expect(inferColumns([{ title: 'a', cron: null }, { title: 'b', cron: '' }])).toEqual(['title']);
+  });
+
   it('caps the number of columns', () => {
     const row = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i]));
     expect(inferColumns([row], 5)).toHaveLength(5);
@@ -46,5 +50,8 @@ describe('formatCell', () => {
 });
 
 describe('columnLabel', () => {
-  it('humanizes snake_case keys', () => expect(columnLabel('interval_seconds')).toBe('interval seconds'));
+  it('translates known keys and humanizes the rest', () => {
+    expect(columnLabel('interval_seconds')).toBe('Intervalo (s)');
+    expect(columnLabel('some_new_field')).toBe('some new field');
+  });
 });

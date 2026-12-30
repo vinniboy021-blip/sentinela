@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar uma vulnerabilidade
+    url: https://github.com/vinniboy021-blip/sentinela/security/advisories/new
+    about: Não abra issue pública para falhas de segurança; use o relato privado (veja SECURITY.md).

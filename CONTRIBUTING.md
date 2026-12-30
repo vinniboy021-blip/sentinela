@@ -12,6 +12,7 @@ make install   # instala dependências Python (.venv) e Node.js (node_modules)
 make lint      # Ruff + ESLint
 make typecheck # mypy + tsc
 make test      # pytest com PostgreSQL/Redis reais
+cd apps/web && npm test   # testes unitários do frontend (Vitest)
 ```
 
 ## Padrões de código
@@ -44,7 +45,7 @@ Não altere o núcleo de agendamento para cada nova fonte.
 - Handlers de formulário com `useCallback` e dependências corretas.
 - Estados `loading` e `error` em todo componente que faz `fetch`.
 - Mensagens de erro com `role="alert"` para acessibilidade.
-- Paginação explícita em listagens: `?skip=0&limit=50`.
+- Paginação explícita em listagens, com o parâmetro que a rota usa (`skip` em núcleo, `offset` em coleta e inteligência — veja API.md).
 - Interface em português; strings preparadas para internacionalização.
 
 ### Autorização
@@ -63,7 +64,7 @@ docker compose exec api alembic downgrade -1
 docker compose exec api alembic upgrade head
 ```
 
-Revise o arquivo gerado; `--autogenerate` não captura todas as mudanças.
+Revise o arquivo gerado; `--autogenerate` não captura todas as mudanças. Rode `alembic check` ao final: ele precisa informar *No new upgrade operations detected* (o CI exige).
 
 ## Documentação
 
@@ -74,6 +75,10 @@ Atualize ao submeter:
 - `docs/VALIDATION.md` com evidência do check executado
 
 Não declare prontidão de produção com checks não executados.
+
+## Issues e pull requests
+
+Use os modelos de `.github/` (bug, melhoria e checklist de PR). Prefira commits pequenos com mensagem em português explicando o *porquê*.
 
 ## Problemas de segurança
 

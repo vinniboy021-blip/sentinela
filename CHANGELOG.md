@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.4.6 — apresentação do repositório e da interface (2026-12-31)
+
+### Repositório
+
+- **README** reformulado: cabeçalho com badges (CI, licença, versão, stack), capturas de tela da interface (`docs/images/`), seção "Por que o Sentinela", diagrama de arquitetura (Mermaid), início rápido com `git clone` e fluxo de uso atualizado para a interface nova. Corrigidas linhas defasadas (`X-Forwarded-For`, comandos `make`, comando de testes).
+- **`.github/`**: modelos de issue (bug e melhoria, com aviso para não colar credenciais e link para relato privado de vulnerabilidade), modelo de pull request com checklist, e Dependabot (pip, npm, GitHub Actions e Docker).
+- **CONTRIBUTING**: paginação (`skip` vs `offset`), `alembic check`, testes do frontend e uso dos modelos.
+- **Versão** alinhada em `pyproject.toml`, `package.json` e na API (estava `0.1.0` com changelog em `0.4.x`).
+- Metadados do GitHub: tópicos adicionais e remoção do link de "homepage" que apontava para o próprio repositório.
+
+### Interface
+
+- Títulos de seção, cabeçalhos de tabela e cartões do dashboard em português (antes "Correlations", "Created At", `jobs_failed`).
+- Tabelas sem colunas sempre vazias, com até 4 colunas de dados quando há ações (a coluna "Ações" não fica mais cortada) e SHA-256 abreviado (valor completo no tooltip).
+
+---
+
 ## 0.4.5 — interface operacional e robustez do backend (2026-12-30)
 
 ### Backend

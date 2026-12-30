@@ -29,6 +29,12 @@ const SECTIONS: Record<string, SectionConfig> = {
   admin: { endpoint: 'admin/users', pageParam: 'skip' },
 };
 
+const TITLES: Record<string, string> = {
+  investigations: 'Investigações', alerts: 'Alertas', evidence: 'Evidências', reports: 'Relatórios',
+  monitors: 'Monitoramento', jobs: 'Coletas', correlations: 'Correlações', entities: 'Entidades',
+  results: 'Observações', sources: 'Fontes OSINT', admin: 'Administração',
+};
+
 const PAGE_SIZE = 50;
 
 type InvestigationOption = { id: string; title: string };
@@ -37,7 +43,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
   const { section } = use(params);
   const config = SECTIONS[section] ?? { endpoint: section, pageParam: 'skip' as const };
   const { endpoint, pageParam, needsInvestigation = false } = config;
-  const title = section.replaceAll('-', ' ');
+  const title = TITLES[section] ?? section.replaceAll('-', ' ');
 
   const [chosen, setChosen] = useState('');
   const [skip, setSkip] = useState(0);
@@ -102,7 +108,7 @@ export default function Section({ params }: { params: Promise<{ section: string 
         <Link href="/dashboard">← Dashboard</Link>
       </aside>
       <main className="main" style={{ minWidth: 0 }}>
-        <h1 style={{ textTransform: 'capitalize' }}>{title}</h1>
+        <h1>{title}</h1>
         <div className="card">
           {needsInvestigation && (
             <p>

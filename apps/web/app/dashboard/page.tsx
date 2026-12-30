@@ -20,6 +20,15 @@ const NAV_ALL: [string, string][] = [
   ['Relatórios', '/reports'],
 ];
 
+const CARD_LABELS: Record<string, string> = {
+  investigations: 'Investigações',
+  observations: 'Observações',
+  alerts: 'Alertas não lidos',
+  entities: 'Entidades',
+  jobs_failed: 'Coletas com falha',
+  connectors_healthy: 'Fontes saudáveis',
+};
+
 const NAV_ADMIN: [string, string][] = [['Administração', '/admin']];
 
 export default function Dashboard() {
@@ -84,7 +93,7 @@ export default function Dashboard() {
         <div className="grid">
           {Object.entries(data).map(([key, value]) => (
             <div className="card" key={key}>
-              <h3>{key}</h3>
+              <h3>{CARD_LABELS[key] ?? key}</h3>
               <strong>{String(value)}</strong>
             </div>
           ))}

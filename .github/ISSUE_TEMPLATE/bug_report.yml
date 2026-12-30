@@ -1,0 +1,36 @@
+name: Relatar um bug
+description: Algo não funciona como documentado
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Não inclua credenciais, tokens, dados pessoais ou evidências reais. Para falhas de segurança, **não** use este formulário (veja SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: Comportamento observado e o esperado.
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como reproduzir
+      placeholder: "1. ...\n2. ...\n3. ..."
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Versão ou commit
+      placeholder: "0.4.6 ou hash do commit"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options: [API, Interface web, Conectores, Coleta e monitores, Evidências, Autenticação e acesso, Docker e implantação, Documentação]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs ou capturas de tela
+      description: Remova segredos e dados sensíveis antes de colar.
+      render: shell

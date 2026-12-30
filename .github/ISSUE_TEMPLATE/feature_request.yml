@@ -1,0 +1,20 @@
+name: Sugerir uma melhoria
+description: Nova funcionalidade, conector ou ajuste de fluxo
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema ou necessidade
+      description: Qual tarefa de investigação hoje é difícil ou impossível?
+    validations: {required: true}
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+    validations: {required: true}
+  - type: textarea
+    id: scope
+    attributes:
+      label: Fontes, autorização e privacidade
+      description: Para novos conectores, indique a fonte pública, os termos de uso e os limites de taxa.
