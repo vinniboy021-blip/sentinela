@@ -36,7 +36,7 @@ jobs:
       - run: alembic upgrade head
       - run: alembic check
       - run: ruff check apps/api
-      - run: mypy apps/api/app
+      - run: mypy --config-file apps/api/pyproject.toml apps/api/app
       - run: XDG_CACHE_HOME=/tmp/.cache pip-audit --local
       - run: bandit -r apps/api/app -q --severity-level medium
       - run: |
@@ -95,18 +95,22 @@ jobs:
           CONNECTOR_SECRET_KEY: adJrwjmhUk0LJFTzUsHcafWvKmkOCIh9WI5ITbtxgDg=
         run: |
           trap 'docker compose down -v' EXIT
+          wait_ready() {
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null && curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
+                return 0
+              fi
+              sleep 2
+            done
+            docker compose ps; docker compose logs --tail=100 api web migrate
+            return 1
+          }
           docker compose up -d
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null && curl --fail --silent http://127.0.0.1:3000/login >/dev/null; then
-              break
-            fi
-            if [ "$attempt" = 30 ]; then docker compose ps; docker compose logs --tail=100 api web migrate; exit 1; fi
-            sleep 2
-          done
+          wait_ready
           python scripts/backup.py /tmp/sentinela-backup
           python scripts/restore.py /tmp/sentinela-backup --replace-data
-          curl --fail --silent http://127.0.0.1:8000/ready >/dev/null
-          curl --fail --silent http://127.0.0.1:3000/login >/dev/null
+          # restore.py brings the services back up; give them time to become ready again.
+          wait_ready
       - run: npm audit --audit-level=high
         working-directory: apps/web
       - run: npm run typecheck

@@ -47,7 +47,7 @@ e2e:
 	cd apps/web && npm run test:e2e
 lint:
 	$(PYTHON) -m ruff check apps/api
-	$(PYTHON) -m mypy apps/api/app
+	$(PYTHON) -m mypy --config-file apps/api/pyproject.toml apps/api/app
 	cd apps/web && npm run lint && npm run typecheck
 audit:
 	XDG_CACHE_HOME=$${XDG_CACHE_HOME:-/tmp/sentinela-cache} $(PYTHON) -m pip_audit --local
